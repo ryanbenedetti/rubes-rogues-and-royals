@@ -27,11 +27,11 @@ Titles and concepts for units that aren't drafted yet may change as they're writ
 |------|-------|----------|--------|
 | 0 | Setting Up Camp | the terminal, installing Ruby and Git, Bundler, RSpec, reading a failure | Drafted |
 | 1 | The Ability Check | methods, integers, integer division, `floor`, `eq` vs `eql` | Drafted |
-| 2 | The Narrator | strings, interpolation, `format`, `join`, ternaries, `bin/adventure`, `bin/console` | Drafted |
+| 2 | The Narrator | strings, interpolation, `format`, `join`, ternaries, `bin/adventure`, `irb` | Drafted |
 | 3 | The Room | classes, `initialize`, `attr_reader`, symbols, a first look at hashes, constants, `let` | Drafted |
 | 4 | The Command Loop | `case`, `split`, `gets`, `nil`, keyword arguments, injected input and output, `private`, the walkthrough spec | Drafted |
 | 5 | The Backpack | arrays, `each`, truthiness and `empty?`, mutation while iterating, `while`, `%`, `fetch` | Drafted |
-| 6 | The Character Sheet | hashes in depth, `fetch`, the shared-default trap, `Struct` and `Data` | Planned |
+| 6 | The Character Sheet | hashes in depth, `fetch`, the shared-default trap, `Struct` and `Data` | Drafted |
 | 7 | The Armor Class | table-driven specs, `product`, `rspec -e`, `select`, `reject`, `detect`, `any?`, `sum`, defaults in `Data` | Drafted |
 | 8 | Loaded Dice | testing randomness, dependency injection, lambdas, `Method` objects, closures, shared spec helpers | Drafted |
 | 9 | The Ambush | state and behavior, `self.` and setters, duck typing, `attr_accessor`, a first fight | Drafted |
@@ -41,7 +41,7 @@ Titles and concepts for units that aren't drafted yet may change as they're writ
 | 13 | Lights Out | execute-around and toggle-around, `ensure`, a torch that always goes back | Drafted |
 | 14 | When Things Go Wrong | `raise`, `rescue`, custom error classes, failing early, `raise_error` | Drafted |
 | 15 | Saving the Game | file I/O, `File.open` blocks, YAML, `safe_load`, the world as a data file | Drafted |
-| 16 | The Bestiary | inheritance, class-level macros, `define_method` | Planned |
+| 16 | The Bestiary | inheritance, class-level macros, `define_method` | Drafted |
 | 17 | Mixin' It In | mixins | Planned |
 | 18 | Tazm's Cage | namespaces, `.gemspec`, publishing a gem, the finale | Planned |
 
@@ -49,7 +49,7 @@ Chapters live in [`units/`](units/). The game code lives in [`lib/`](lib/), the 
 
 ## Setup
 
-You need Ruby 3.3 or newer and Git. Unit 0 walks through installing both.
+You need Ruby 4.0 or newer and Git. Unit 0 walks through installing both.
 
 ```bash
 git clone https://github.com/<your-username>/rubes-rogues-and-royals.git
@@ -72,7 +72,7 @@ ruby bin/adventure
 Poke at the game's code interactively:
 
 ```bash
-ruby bin/console
+bundle exec irb -Ilib
 ```
 
 ## Following along

@@ -310,6 +310,15 @@ NoMethodError:
 A hash from direction to difficulty does the job. In `lib/room.rb`, add `@locks = {}` to `initialize`, and these methods:
 
 ```ruby
+  def initialize(name, items: [])
+    @name = name
+    @items = items
+    @exits = {}
+    @locks = {}
+  end
+
+  # ...
+
   def lock(direction, dc:)
     @locks[direction] = dc
   end
@@ -359,22 +368,20 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
   describe "locked doors" do
     let(:cellar) { Room.new("cellar") }
     let(:storeroom) { Room.new("storeroom") }
+    let(:rolls) { [] }
+    let(:game) { Game.new(storeroom, roller: loaded_dice(*rolls)) }
 
     before do
       storeroom.connect(:down, cellar)
       storeroom.lock(:down, dc: 15)
     end
 
-    def game_with(*rolls)
-      Game.new(storeroom, roller: loaded_dice(*rolls))
-    end
-
     it "won't let you walk through a locked exit" do
-      expect(game_with.handle("go down")).to eq("The way down is locked.")
+      expect(game.handle("go down")).to eq("The way down is locked.")
     end
 
     it "opens the lock when the roll is high enough" do
-      game = game_with(13)
+      rolls << 13
 
       expect(game.handle("pick down"))
         .to eq("You roll 13 +2 = 15 against 15. Click! The lock gives way.")
@@ -382,7 +389,7 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
     end
 
     it "leaves the lock closed when the roll is too low" do
-      game = game_with(12, 18)
+      rolls.push(12, 18)
 
       expect(game.handle("pick down"))
         .to eq("You roll 12 +2 = 14 against 15. The pick slips. Try again.")
@@ -391,25 +398,31 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
     end
 
     it "has nothing to pick where nothing is locked" do
-      expect(game_with.handle("pick north")).to eq("There is nothing to pick that way.")
+      expect(game.handle("pick north")).to eq("There is nothing to pick that way.")
     end
 
     it "asks what to pick when you don't say" do
-      expect(game_with.handle("pick")).to eq("Pick what?")
+      expect(game.handle("pick")).to eq("Pick what?")
     end
   end
 ```
 
-Two new things in that spec: `before do ... end` runs its block before every example in the group (it's like `let`, but for setup that *does* something), and a `def` inside a `describe` defines a helper that every example in the group can call. The hero is the default Wren, with Dexterity 14.
+Two new things in that spec: `before do ... end` runs its block before every example in the group (it's like `let`, but for setup that *does* something), and `let(:rolls)` hands an array to `loaded_dice(*rolls)` so each example can fill in just the dice it needs. The hero is the default Wren, with Dexterity 14.
 
 ```
 ArgumentError:
   unknown keyword: :roller
 ```
 
-Hand the game its dice, just like its input and output. In `lib/game.rb`, add `require_relative "checks"`, then update `initialize`:
+Hand the game its dice, just like its input and output. Require `checks` at the top of `lib/game.rb`, and update `initialize`:
 
 ```ruby
+require_relative "character"
+require_relative "checks"
+
+class Game
+  DEFAULT_ABILITIES = { strength: 8, dexterity: 14, wits: 12 }.freeze
+
   def initialize(start_room,
                  hero: Character.new(name: "Wren", abilities: DEFAULT_ABILITIES),
                  roller: method(:roll_die),
@@ -521,7 +534,7 @@ You roll 14 +2 = 16 against 15. Click! The lock gives way.
 You stand in the Crystal Tunnel. Exit: up.
 ```
 
-(You need a 13 or better on the d20, so about 40 percent of tries succeed.)
+(You need a 13 or better on the d20—8 out of 20 faces, or 40 percent of tries.)
 
 ## Final code
 
@@ -558,7 +571,7 @@ end
 - A closure remembers the variables around where it was created
 - A default (`roller: method(:roll_die)`) keeps production code simple while specs substitute fakes
 - `config.include` shares helper methods with every example
-- `before` runs setup before each example, and a `def` inside `describe` defines a shared helper
+- `before` runs setup before each example, and `let` keeps test data lazy and fresh
 - A `Data` class can carry methods, so a result can know how to judge itself
 - A **smoke test** with real dice proves the default wiring works without asserting exact results
 

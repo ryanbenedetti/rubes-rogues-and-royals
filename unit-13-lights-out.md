@@ -1,80 +1,77 @@
 # Unit 13: Lights Out
 
-*Concepts: the execute-around pattern, `yield` and its return value, toggling state and restoring it, `ensure`, `begin`/`rescue` basics, `raise_error`*
+*Concepts: the execute-around pattern, `ensure`, toggle-around, blocks for resource safety, `require` vs `require_relative` (or: why `require` works in specs)*
 
 ## The story so far
 
-You step down into the cavern, and the dark closes over you like water. Your lantern, which has served you all the way down, flickers in the thick air, and the gems in the walls refuse to catch its light. A slow heat is rolling up from somewhere below. Somewhere down there is a cage, and the fire the royals have been feeding on.
+The crystal tunnel ends, and you step into a cavern where the walls are dull black stone. Your lantern gives out a last sputter and dies. Without light, you cannot see your own hand, let alone an exit—and you can hear something breathing in the dark, waiting for you to stumble.
 
-You can't cross a cavern you can't see. But light is a funny thing in a game. Something has to be turned **on**, and then, no matter what happens (a fight, a fall, a bug), it has to be turned back **off**. A torch that burns forever, or one that goes out at the wrong moment, is a bug waiting to happen.
+You have a torch in your backpack. Lighting it lets you search the cavern, read inscriptions, and spot hidden doors. When you're done, it goes out—or back in the pack—so it doesn't burn away while you're standing still.
 
-In this unit you'll learn a pattern that handles exactly that: running a chunk of code *in the middle* of some setup and cleanup.
+The catch is what happens if something goes wrong *while* the torch is lit. If an error interrupts your search, a careless program forgets to put the torch away, leaving it burning until nothing is left. Ruby has a pattern specifically for guaranteeing that cleanup always happens, even when things blow up.
 
 ## The quest log
 
 By the end of this unit, these specs will pass:
 
-- [ ] A torch is lit while a block of code runs, and the block's result is passed back
-- [ ] The torch is put out again when the block finishes
-- [ ] A torch that was already burning is still burning afterward
-- [ ] The torch goes out even if the block raises an error
-- [ ] A dark room can't be seen without light
-- [ ] `search` lights the torch just long enough to look around
-- [ ] The gem cavern is dark
+- [ ] A torch starts unlit, with turns of fuel
+- [ ] `torch.lit do ... end` lights the torch for the block, yields, and puts it out afterward
+- [ ] Each use burns a turn of fuel, and an empty torch refuses to light
+- [ ] Even if the block raises an error, the torch is still put out afterward
+- [ ] A dark room refuses to describe its exits until you have light
+- [ ] `search` uses the torch for one turn, reveals the dark room, and leaves the torch unlit again
 
 ## Before you start
 
 Run `bundle exec rake`. Everything from Units 1 through 12 should be green. All new code goes in `lib/` and `spec/`.
 
-## Part 1: The sandwich
+## Part 1: A torch that always goes out
 
-Sometimes you have a chunk of code, and you want to run it *between* two other things: some setup before, and some cleanup after. Think of a sandwich: the bread is always the same, and only the filling changes. Ruby blocks are made for this. Try it in the console:
+Think about how you want to use a torch:
 
 ```ruby
-def with_border
-  puts "+--------+"
-  result = yield
-  puts "+--------+"
-  result
+torch.lit do
+  # inside here, torch.lit? is true
 end
-
-with_border { puts "hello" }
+# out here, torch.lit? is false — always
 ```
 
-```
-+--------+
-hello
-+--------+
-```
+Notice the shape. You don't call `torch.light`, do your work, and remember to call `torch.extinguish`. You hand the work to `torch.lit` as a block, and `torch` brackets it: *set up, yield, tear down*. That's called the **execute-around** pattern (and when it flips a state on and off, **toggle-around**).
 
-The method supplies the "bread" (the two border lines), and the **block** supplies the filling. A few details matter:
+### Write the spec first
 
-- `yield` runs the block, and its **return value** is whatever the block's last expression was. We capture it in `result` so the method can hand it back to the caller afterward.
-- You can nest sandwiches, and it all works: `with_border { with_border { puts "hi" } }`.
-- Method authors write the boilerplate once. Callers just write the interesting part.
-
-This is called the **execute-around** pattern, and you'll find it all over Ruby. `File.open("notes.txt") { |file| ... }` is one: it opens the file, runs your block, and closes the file. `Benchmark.realtime { ... }` starts a clock, runs your block, and stops the clock.
-
-## Part 2: A torch
-
-Your game needs a torch that can be lit, and a way to light it just for the duration of a block of code. Start by writing the spec for the simplest case. Create `spec/torch_spec.rb`:
+Create `spec/torch_spec.rb`:
 
 ```ruby
 require "torch"
 
 RSpec.describe Torch do
-  let(:torch) { Torch.new }
+  let(:torch) { Torch.new(fuel: 3) }
 
-  it "starts unlit" do
+  it "starts unlit with the fuel it was given" do
+    expect(torch).not_to be_lit
+    expect(torch.fuel).to eq(3)
+  end
+
+  it "is lit inside the block, and unlit again afterward" do
+    inside = nil
+    torch.lit do
+      inside = torch.lit?
+    end
+
+    expect(inside).to be(true)
     expect(torch).not_to be_lit
   end
 
-  describe "#while_lit" do
-    it "is lit while the block runs, and passes back the block's result" do
-      result = torch.while_lit { torch.lit? ? "bright" : "dark" }
+  it "returns whatever the block returned" do
+    expect(torch.lit { "a hidden door" }).to eq("a hidden door")
+  end
 
-      expect(result).to eq("bright")
-    end
+  it "burns one turn of fuel each time it is lit" do
+    torch.lit { }
+    torch.lit { }
+
+    expect(torch.fuel).to eq(1)
   end
 end
 ```
@@ -84,11 +81,14 @@ LoadError:
   cannot load such file -- torch
 ```
 
-Create `lib/torch.rb`. A torch remembers whether it's lit, and `while_lit` takes a block:
+Create `lib/torch.rb`:
 
 ```ruby
 class Torch
-  def initialize
+  attr_reader :fuel
+
+  def initialize(fuel: 5)
+    @fuel = fuel
     @lit = false
   end
 
@@ -96,31 +96,42 @@ class Torch
     @lit
   end
 
-  def while_lit
+  def lit
+    @fuel -= 1
     @lit = true
-    yield
+    result = yield
+    @lit = false
+    result
   end
 end
 ```
 
-Run `bundle exec rake`. Green. But this torch never goes out. Add a spec that says so:
+Run `bundle exec rake`. All four examples pass. Notice `result = yield` and `result` at the end: a block method should almost always pass the block's return value back to the caller, just like `File.open` and `Dir.chdir` do in Ruby's standard library.
+
+### When the fuel runs out
+
+What if `@fuel` is already zero? Add a spec:
 
 ```ruby
-    it "puts the torch out again afterward" do
-      torch.while_lit { }
+  it "does not light when out of fuel" do
+    empty = Torch.new(fuel: 0)
+    inside = nil
 
-      expect(torch).not_to be_lit
-    end
+    result = empty.lit { inside = empty.lit? }
+
+    expect(inside).to be_nil
+    expect(result).to be_nil
+    expect(empty).not_to be_lit
+  end
 ```
 
-```
-       expected `#<Torch:0x... @lit=true>.lit?` to be falsey, got true
-```
-
-The method needs "after" bread. And remember: it must still return the block's result. So capture it first:
+If there's no fuel, `lit` shouldn't run the block at all, and shouldn't make `@fuel` negative. Guard the top of `lit`:
 
 ```ruby
-  def while_lit
+  def lit
+    return nil if @fuel.zero?
+
+    @fuel -= 1
     @lit = true
     result = yield
     @lit = false
@@ -128,265 +139,305 @@ The method needs "after" bread. And remember: it must still return the block's r
   end
 ```
 
-Green. Now the sneaky case. What if the torch was **already burning** when `while_lit` began? Putting it out afterward would be wrong: a method that borrows something must give it back *the way it found it*. Add a spec:
+Run `bundle exec rake`. Green.
+
+### The accident in the dark
+
+Now the whole point of the pattern. What if the code *inside* the block raises an error? Add the spec:
 
 ```ruby
-    it "leaves a torch that was already burning still burning" do
-      torch.light
+  it "still goes out if something goes wrong inside the block" do
+    expect do
+      torch.lit { raise "trip over a stalagmite" }
+    end.to raise_error("trip over a stalagmite")
 
-      torch.while_lit { }
-
-      expect(torch).to be_lit
-    end
-```
-
-```
-NoMethodError:
-  undefined method 'light' for an instance of Torch
-```
-
-Add the two methods the player will want anyway:
-
-```ruby
-  def light
-    @lit = true
-  end
-
-  def douse
-    @lit = false
+    expect(torch).not_to be_lit
   end
 ```
 
-Now the spec fails properly:
+`raise` throws an error (Unit 14 looks closely at errors). Run `bundle exec rake`:
 
 ```
-       expected `#<Torch:0x... @lit=false>.lit?` to be truthy, got false
+       expected `#<Torch:0x000... @fuel=2, @lit=true>.lit?` to be falsey, got true
 ```
 
-The fix is to **remember the old state** and restore *that*, instead of always going back to unlit. This is called a **toggle-around**:
+The torch is stuck on. When `yield` raised, Ruby jumped straight out of `lit`, skipping `@lit = false`. The fuel is spent and the torch is still burning.
+
+Ruby has a keyword made for this: **`ensure`**. Any code in an `ensure` block runs **no matter how the method leaves**—whether it returns normally, hits an early `return`, or blows up with an exception.
 
 ```ruby
-  def while_lit
-    was_lit = @lit
-    @lit = true
-    result = yield
-    @lit = was_lit
-    result
-  end
-```
+  def lit
+    return nil if @fuel.zero?
 
-Green.
-
-## Part 3: When the filling goes wrong
-
-Everything works as long as the block behaves. But blocks are written by other people (or by you, on a bad day), and sometimes they **raise an error**. What happens to our torch then? Write the spec:
-
-```ruby
-    it "puts the torch back even when the block fails" do
-      expect { torch.while_lit { raise "the wind!" } }.to raise_error("the wind!")
-
-      expect(torch).not_to be_lit
-    end
-```
-
-`raise "the wind!"` creates an error on purpose. And `raise_error("the wind!")` checks that the code inside the `expect` block raises an error with that message. (You saw `raise_error` in Unit 12, and Unit 14 covers it fully.)
-
-```
-       expected `#<Torch:0x... @lit=true>.lit?` to be falsey, got true
-```
-
-The first part of the spec passed (the error did happen), but the torch is **still lit**. When the block raised, Ruby abandoned `while_lit` right at the `yield`. Everything after it, including `@lit = was_lit`, was skipped. This is the bug that makes execute-around methods dangerous, and exactly what this pattern is built to prevent.
-
-The tool Ruby gives you is **`ensure`**. Code in an `ensure` clause is run **no matter how the method ends**: normally, with an error, or with a `return` from inside the block.
-
-```ruby
-  def while_lit
-    was_lit = @lit
+    @fuel -= 1
     @lit = true
     yield
   ensure
-    @lit = was_lit
+    @lit = false
   end
 ```
 
-Run `bundle exec rake`. All green. Notice a couple of things:
+Look how much cleaner that is too. You don't even have to save `result` anymore: `yield` is the last expression before `ensure`, so its value is what `lit` returns, and `ensure` runs after it without changing the return value. Run `bundle exec rake`. Green.
 
-- The method has no `begin`. A `def` can carry its own `ensure` (and `rescue`) clauses.
-- We no longer capture `result`. The value of a method is the value of its last *normal* expression, which is the `yield`, so the block's result is still passed back. The value of an `ensure` clause is thrown away.
-- If the block raises, the torch is restored *and* the error continues to the caller. `ensure` cleans up, but it doesn't swallow errors. (Swallowing is the job of `rescue`, which is next unit's business.)
+### Try breaking `ensure`
 
-Here's the whole pattern in miniature, which you'll be able to recognize anywhere:
+Open `irb` (`bundle exec irb -Itorch -rtorch`, or `bundle exec irb -Ilib -rtorch`) and test what `ensure` survives:
 
 ```ruby
-def with_something
-  old = get_current_state
-  set_new_state
-  yield
-ensure
-  restore(old)
+torch = Torch.new(fuel: 3)
+
+def peek(torch)
+  torch.lit do
+    return "left early!"
+  end
 end
+
+peek(torch)     # => "left early!"
+torch.lit?      # => false
 ```
 
-## Part 4: Darkness
+Even a `return` from inside the block runs `ensure` on the way out. That's why Rubyists reach for execute-around whenever something must be closed, unlocked, reset, or put back.
 
-Now put it in the game. Rooms can be dark. Add specs to `spec/room_spec.rb`:
+## Part 2: Dark rooms
+
+Now give the torch something to illuminate. A room can be **dark**. In the dark, `describe` won't tell you the exits—you can't see them—unless you pass `lit: true`.
+
+### Write the spec first
+
+Add to `spec/room_spec.rb`:
 
 ```ruby
-  it "is not dark unless it's made dark" do
+  it "is lit by default, and can be made dark" do
     expect(courtyard).not_to be_dark
-    expect(Room.new("cavern", dark: true)).to be_dark
+
+    cavern = Room.new("gem cavern", dark: true)
+    expect(cavern).to be_dark
+  end
+
+  it "hides its exits when dark, unless a light is shone" do
+    cavern = Room.new("gem cavern", dark: true)
+    courtyard.connect(:east, cavern)
+
+    expect(cavern.describe).to eq("You stand in the Gem Cavern. It is pitch dark.")
+    expect(cavern.describe(lit: true)).to eq("You stand in the Gem Cavern. Exit: west.")
   end
 ```
 
-```
-ArgumentError:
-  unknown keyword: :dark
-```
+(Note: if you didn't do Unit 2's "No way out" side quest, your `describe_room` produces `"Exits: ."` for an empty exits array, which doesn't affect this spec because `cavern` has an exit west.)
 
-In `lib/room.rb`, add the keyword and a reader method:
+Run it. `ArgumentError: unknown keyword: :dark`. Update `lib/room.rb`:
 
 ```ruby
   def initialize(name, items: [], monsters: [], dark: false)
     @name = name
     @items = items
     @encounter = Encounter.new(monsters)
-    @dark = dark
     @exits = {}
     @locks = {}
+    @dark = dark
     yield self if block_given?
   end
 
   def dark?
     @dark
   end
+
+  def describe(lit: false)
+    return describe_room(@name, []) if dark? && !lit
+
+    describe_room(@name, exits)
+  end
 ```
 
-Also let `WorldBuilder#room` pass the keyword along. Add a spec to `spec/world_builder_spec.rb`:
+Wait—look closely at that first line of `describe`. If `dark? && !lit`, calling `describe_room(@name, [])` would say `"There is no way out."`, not `"It is pitch dark."` Catching that *before* running the spec is good, and watching the spec catch it is even better. Return the dark message directly:
 
 ```ruby
-  it "builds dark rooms" do
+  def describe(lit: false)
+    return "You stand in the #{title}. It is pitch dark." if dark? && !lit
+
+    describe_room(@name, exits)
+  end
+```
+
+That needs `title`, which `describe_room` currently computes on its own. Pull a small helper out of `lib/narrator.rb` so both can use it:
+
+```ruby
+def titleize(name)
+  name.split.map(&:capitalize).join(" ")
+end
+```
+
+Use `titleize(name)` in `describe_room` and `titleize(@name)` in `Room#describe`. Run `bundle exec rake`. Green.
+
+### Let `WorldBuilder` mark a room dark
+
+In `lib/world_builder.rb`, forward `dark:` to `Room.new`:
+
+```ruby
+  def room(key, name, items: [], monsters: [], dark: false, &block)
+    built = Room.new(name, items: items, monsters: monsters, dark: dark, &block)
+    @rooms[key] = built
+    @start_room ||= built
+    built
+  end
+```
+
+And add a quick spec in `spec/world_builder_spec.rb`:
+
+```ruby
+  it "can mark a room as dark" do
     start = WorldBuilder.build do
-      room :cave, "cave", dark: true
+      room :cavern, "gem cavern", dark: true
     end
 
     expect(start).to be_dark
   end
 ```
 
-And in `lib/world_builder.rb`:
+Green.
+
+## Part 3: Searching in the dark
+
+Now put it in the game. Make the gem cavern in `lib/world.rb` dark, and put a clue (a `"silver ring"` or `"key"` or a new item—let's put `"rope"` or keep it simple and put a `"torch"` or check what's in `ITEMS`: `"key"` is in `ITEMS`) in it. Even better: let's add `"crystal shard"` to `ITEMS` in `lib/items.rb` (`"crystal shard" => Item.new("crystal shard", 1)`), and hide one in the gem cavern!
+
+In `lib/world.rb`:
 
 ```ruby
-  def room(key, name, items: [], monsters: [], dark: false, &block)
-    built = Room.new(name, items: items, monsters: monsters, dark: dark, &block)
+    room :cavern, "gem cavern", items: ["crystal shard"], dark: true
 ```
 
-Finally, make the cavern dark in `lib/world.rb`:
+In a dark room:
+- `look` shows `"You stand in the Gem Cavern. It is pitch dark."`—no exits, no items, no lurkers. You can't see any of them.
+- `search` lights your torch for the duration of the search (if you're carrying `"torch"` and it has fuel), shows you the lit room (including items and lurkers), and puts the torch out again.
+- In a room that isn't dark, `search` just looks around without wasting fuel.
+
+### Write the specs first
+
+Add a nested group to `spec/game_spec.rb`:
 
 ```ruby
-    room :cavern, "gem cavern", dark: true
-```
+  describe "in the dark" do
+    let(:cavern) { Room.new("gem cavern", items: ["crystal shard"], dark: true) }
+    let(:tunnel) { Room.new("crystal tunnel") }
+    let(:wren) { Character.new(name: "Wren") }
+    let(:game) { Game.new(cavern, hero: wren) }
 
-Run `bundle exec rake`. Green.
-
-### Seeing in the dark
-
-Add a group to `spec/game_spec.rb`:
-
-```ruby
-  describe "darkness" do
-    let(:cavern) { Room.new("gem cavern", dark: true) }
-    let(:hero) { Character.new(name: "Wren") }
-    let(:game) { Game.new(cavern, hero: hero) }
-
-    it "keeps a dark room hidden" do
-      expect(game.handle("look")).to eq("It is pitch dark. Perhaps you could search by torchlight.")
+    before do
+      tunnel.connect(:east, cavern)
     end
 
-    it "needs a torch to search" do
-      expect(game.handle("search")).to eq("You have nothing to light the way with.")
+    it "shows nothing in a dark room when you look" do
+      expect(game.handle("look")).to eq("You stand in the Gem Cavern. It is pitch dark.")
     end
 
-    it "shows the room while you search with a torch" do
-      hero.backpack.add("torch")
-
-      expect(game.handle("search")).to include("You stand in the Gem Cavern.")
+    it "refuses to search when you have no torch" do
+      expect(game.handle("search")).to eq("It is too dark to search without a torch.")
     end
 
-    it "goes dark again once the search is over" do
-      hero.backpack.add("torch")
+    it "illuminates the room when you search with a torch, and puts the torch out afterward" do
+      wren.backpack.add("torch")
 
-      game.handle("search")
+      reply = game.handle("search")
 
-      expect(game.handle("look")).to eq("It is pitch dark. Perhaps you could search by torchlight.")
+      expect(reply).to include("You stand in the Gem Cavern. Exit: west.")
+      expect(reply).to include("You see: crystal shard.")
+      expect(game.torch).not_to be_lit
+      expect(game.torch.fuel).to eq(4)
     end
 
-    it "searches a lit room like any other look" do
-      courtyard = Room.new("courtyard")
-      game = Game.new(courtyard, hero: hero)
-      hero.backpack.add("torch")
+    it "says so when the torch has burned out" do
+      wren.backpack.add("torch")
+      drained = Game.new(cavern, hero: wren, torch: Torch.new(fuel: 0))
 
-      expect(game.handle("search")).to eq(game.handle("look"))
+      expect(drained.handle("search")).to eq("Your torch is spent.")
+    end
+
+    it "does not waste fuel searching a lit room" do
+      wren.backpack.add("torch")
+      lit_game = Game.new(tunnel, hero: wren)
+
+      expect(lit_game.handle("search")).to include("You stand in the Crystal Tunnel.")
+      expect(lit_game.torch.fuel).to eq(5)
     end
   end
 ```
 
-```
-       expected: "It is pitch dark. Perhaps you could search by torchlight."
-            got: "You stand in the Gem Cavern. Exits: ."
-```
-
-(Yes, `Exits: .` again. The Unit 2 "no way out" side quest is still waiting for you.) In `lib/game.rb`, add `require_relative "torch"`, create a torch in `initialize` (`@torch = Torch.new`), and update `look`. A dark room is only visible while the torch is lit:
+Run the specs and follow the failures. In `lib/game.rb`, require `torch`, give `Game` a `torch:` keyword argument (defaulting to `Torch.new`) with an `attr_reader :torch`, pass `lit:` through `look`, and add `search`:
 
 ```ruby
-  def look
-    return "It is pitch dark. Perhaps you could search by torchlight." if @room.dark? && !@torch.lit?
+require_relative "character"
+require_relative "checks"
+require_relative "loot"
+require_relative "monster"
+require_relative "torch"
 
-    text = @room.describe
-    text += "\nYou see: #{@room.items.join(", ")}." unless @room.items.empty?
-    text += "\n#{describe_lurkers(@room.encounter.map(&:name))}" unless @room.encounter.over?
-    text
+class Game
+  DEFAULT_ABILITIES = { strength: 8, dexterity: 14, wits: 12 }.freeze
+
+  attr_reader :torch
+
+  def initialize(start_room,
+                 hero: Character.new(name: "Wren", abilities: DEFAULT_ABILITIES),
+                 roller: method(:roll_die),
+                 torch: Torch.new,
+                 input: $stdin, output: $stdout)
+    @room = start_room
+    @hero = hero
+    @roller = roller
+    @torch = torch
+    @input = input
+    @output = output
+    @finished = false
   end
 ```
 
-Add the command and its method:
+In `handle`:
 
 ```ruby
     when "search"
       search
 ```
 
-```ruby
-  def search
-    return "You have nothing to light the way with." unless @hero.backpack.include?("torch")
+And in `private`:
 
-    @torch.while_lit { look }
+```ruby
+  def look(lit: false)
+    return @room.describe if @room.dark? && !lit
+
+    text = @room.describe(lit: lit)
+    text += "\nYou see: #{@room.items.join(", ")}." unless @room.items.empty?
+    text += "\n#{describe_lurkers(@room.encounter.map(&:name))}" unless @room.encounter.over?
+    text
+  end
+
+  def search
+    return look unless @room.dark?
+    return "It is too dark to search without a torch." unless @hero.backpack.include?("torch")
+    return "Your torch is spent." if @torch.fuel.zero?
+
+    @torch.lit { look(lit: true) }
   end
 ```
 
-Look at how small `search` is. It's the toggle-around in action: the torch is lit *only* while `look` runs, and `look` is where the torch is checked. The torch is restored to however it was, so after the search the room goes dark again. Run `bundle exec rake`. All green.
+Look at `@torch.lit { look(lit: true) }`. The torch lights, `look(lit: true)` runs and returns the full description of the cavern, and `ensure` puts the torch out before `search` returns that string. If `look` ever crashed, the torch would still go out.
 
-### A walkthrough
-
-Finish with a walkthrough that goes all the way down. Add to `spec/walkthrough_spec.rb`:
+Update the walkthrough in `spec/walkthrough_spec.rb` (or add a new example) so entering the gem cavern and searching is covered:
 
 ```ruby
-  it "searches the dark cavern by torchlight" do
-    commands = [
-      "go north", "go east", "take torch", "pick down", "go down", "go down",
-      "look", "search", "look", "quit"
-    ]
-    input = StringIO.new(commands.join("\n") + "\n")
+  it "searches the dark gem cavern with a torch" do
+    commands = "go north\ngo east\ntake torch\npick down\ngo down\ngo east\nlook\nsearch\nquit\n"
+    input = StringIO.new(commands)
     output = StringIO.new
     game = Game.new(build_world, roller: loaded_dice(20), input: input, output: output)
 
     game.run
 
-    expect(output.string.scan("It is pitch dark.").size).to eq(3)
-    expect(output.string).to include("You stand in the Gem Cavern.")
+    expect(output.string).to include("You stand in the Gem Cavern. It is pitch dark.")
+    expect(output.string).to include("You see: crystal shard.")
   end
 ```
 
-You arrive in the dark (1), `look` is dark (2), `search` shows the room, and the next `look` is dark again (3). Green.
+Run `bundle exec rake`. All green.
 
 ## Run the game
 
@@ -395,94 +446,85 @@ ruby bin/adventure
 ```
 
 ```
+> go north
+> go east
+> take torch
+You take the torch.
+> pick down
+You roll 17 +2 = 19 against 15. Click! The lock gives way.
 > go down
-You stand in the Crystal Tunnel. Exits: up, down.
-A goblin and a giant rat lurk here.
-> go down
-It is pitch dark. Perhaps you could search by torchlight.
+> go east
+You stand in the Gem Cavern. It is pitch dark.
 > search
-You stand in the Gem Cavern. Exit: up.
+You stand in the Gem Cavern. Exit: west.
+You see: crystal shard.
 > look
-It is pitch dark. Perhaps you could search by torchlight.
+You stand in the Gem Cavern. It is pitch dark.
 ```
 
-(Make sure you took the torch from the storeroom first.)
+The torch flared, showed you the exit and the crystal shard, and went right back out.
 
 ## Final code
 
 `lib/torch.rb`:
 
 ```ruby
-# A torch that can be lit, or lit for just a while.
+# A light source with limited fuel.
+#
+# Use {#lit} with a block so the torch is guaranteed to go out afterward,
+# even if something inside the block raises an error.
 class Torch
-  def initialize
+  attr_reader :fuel
+
+  def initialize(fuel: 5)
+    @fuel = fuel
     @lit = false
   end
 
-  # @return [Boolean]
   def lit?
     @lit
   end
 
-  def light
-    @lit = true
-  end
+  # Lights the torch for the duration of the block, spending one turn of fuel.
+  # Does nothing and returns nil if the torch is out of fuel.
+  def lit
+    return nil if @fuel.zero?
 
-  def douse
-    @lit = false
-  end
-
-  # Lights the torch for the duration of the block, then puts it back
-  # exactly as it was, even if the block raises an error.
-  #
-  # @yield runs while the torch is lit
-  # @return whatever the block returns
-  def while_lit
-    was_lit = @lit
+    @fuel -= 1
     @lit = true
     yield
   ensure
-    @lit = was_lit
+    @lit = false
   end
 end
 ```
 
 ## In the wild
 
-- **`File.open` with a block** opens a file, runs your block, and closes the file with an `ensure`, even if your block raises. You'll use it in Unit 15.
-- **`Dir.chdir(path) { ... }`** changes the working directory for the duration of a block, then changes back.
-- **`Mutex#synchronize { ... }`** locks a resource while your block runs, then unlocks it.
-- **`Timeout.timeout(5) { ... }`** gives a block five seconds to finish.
-- **Rails' `transaction do ... end`** begins a database transaction, commits it if the block succeeds, and rolls it back if the block raises.
-- **RSpec's own `output` matcher.** When you write `expect { puts "hi" }.to output("hi\n").to_stdout`, RSpec replaces `$stdout` with a `StringIO` for the duration of your block, and puts it back afterward. That's a toggle-around.
+- **`File.open("notes.txt") { |file| ... }`** is the most famous execute-around method in Ruby. It opens the file, yields it to your block, and closes it in an `ensure` clause so you never leak an open file handle. (You'll use it in Unit 15.)
+- **Database transactions** (`ActiveRecord::Base.transaction do ... end`) open a transaction, yield, commit if the block finishes, and roll back in `ensure` / `rescue` if anything raises.
+- **Temporary settings** in tests (`around` hooks in RSpec, `Timecop.travel`, `Dir.chdir(tmp) do ... end`) all use toggle-around with `ensure`: change a setting, yield, restore it no matter what.
 
 ## Loot (what you learned)
 
-- **Execute around:** write the setup and cleanup once in a method, and let callers supply the part in the middle
-- `yield` returns the block's value, so a wrapper can pass a result back
-- **Toggle around:** remember the old state, set the new one, and restore the *old* one (not a hard-coded default)
-- A block that raises skips everything after the `yield`, which would leave state changed
-- **`ensure`** runs no matter how a method ends, and it doesn't swallow errors
-- A `def` can have its own `ensure` clause, with no `begin` needed
-- The value of the method is the last normal expression, not the `ensure` clause
-- A tiny method on top of a well-built wrapper (`search`) can be very short
+- The **execute-around** pattern brackets a block with setup before `yield` and cleanup after
+- `ensure` runs its code however a method exits—normal return, early `return`, or an exception
+- A block-accepting method should return what `yield` returned
+- Toggle-around flips state on for the block and guarantees it flips back off afterward
+- Default keyword arguments (`lit: false`, `dark: false`) let you add new behavior to existing methods without breaking a single old caller
 
 ## Side quests
 
-- **Capture the output.** Write `capture_output { ... }` that swaps `$stdout` for a `StringIO`, runs the block, restores `$stdout` (with `ensure`!), and returns what was printed. Use it to spec a method that calls `puts`.
-- **A burning torch.** Add `light torch` and `douse torch` commands. What does `search` do if the torch is already burning?
-- **Torches burn out.** Give the torch `fuel` that goes down once per command while it's lit, and puts the torch out at zero. Which of your specs change?
-- **Put it back.** Write a spec proving `while_lit` restores the torch even when the block exits early with `break` or `return` (hint: wrap it in a method, or use `loop`).
-- **A different bread.** Write `silently { ... }`, which turns the game's `output` into a throwaway `StringIO` while a block runs, for testing without noise. Does it need to be in the game, or somewhere else?
-- **A timed search.** Use `Benchmark.realtime` (`require "benchmark"`) to time how long `search` takes. How would you write your own `time_it(label) { ... }` in six lines?
+- **Look while lit.** Right now, `take crystal shard` in the dark still works even if you haven't searched. Make `take` in a dark room say `"It is too dark to see anything to take."` unless you light the torch (or add a `light` command that stays lit for a turn). Write the specs first.
+- **A fuel warning.** When `@fuel` drops to `1` after a search, append `"Your torch sputters—only one turn of fuel remains."` to the reply.
+- **Refuel.** Add `"oil flask"` to `ITEMS`, and a `refuel` command that adds 3 turns to the torch and consumes the flask.
+- **Why not `begin ... end`?** Notice that `def lit ... ensure ... end` didn't need a `begin` keyword. In Ruby, a method body *is* an implicit `begin` block. Test this in `irb` with a small method.
 
 ## Next quest
 
-The cavern is a quiet, hot place full of crystal. In the torchlight, the walls are clusters of raw gems, but the real find is a little desk bolted to the rock: a ledge with a bottle of ink, a quill, and a stack of blank parchment. Someone, once, kept a ledger here.
+The crystal shard is cold in your hand, and carved with a ward you don't recognize. Deeper in the cavern, a heavy iron door stands half-ajar, and from behind it comes a rhythmic, metallic clank—and a low, ragged breath. Tazm is close.
 
-Something about this place feels like the last stop before a point of no return. If things go badly, someone should know what you did.
-
-But first, there's the matter of everything that can go wrong. Reaching for an item you don't have. Rolling a die with no faces. A misspelled word buried in the map. In **Unit 14**, you'll learn what code should do when the answer is "that's not allowed": `raise`, `rescue`, your own kinds of error, and how to test for failure on purpose.
+So far, when something wrong happens in your game—a bad direction, an empty torch, a missing item—you've handled it with `nil` or a polite string. That works for expected player mistakes. It doesn't work when a map file is corrupt, an item isn't in the catalog, or a rule is broken by the programmer. In **Unit 14**, you'll learn when to `raise`, when to `rescue`, how to build your own **exception hierarchy**, and why failing early saves hours of debugging.
 
 ## Save your progress
 

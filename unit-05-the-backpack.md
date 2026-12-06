@@ -29,7 +29,7 @@ Run `bundle exec rake`. Everything from Units 1 through 4 should be green. All n
 
 ## Part 1: Play with an array
 
-An **array** is an ordered list of objects, written with square brackets. Before we add one to the game, spend a few minutes just messing around. Open the console (`ruby bin/console`) and try these. Guess the result before you press Enter.
+An **array** is an ordered list of objects, written with square brackets. Before we add one to the game, spend a few minutes just messing around. Open `irb` (`bundle exec irb -Ilib`) and try these. Guess the result before you press Enter.
 
 ```ruby
 pack = ["rope", "torch", "key"]
@@ -341,17 +341,32 @@ Now connect the backpack to the game. Add a nested group to `spec/game_spec.rb`,
   end
 ```
 
-Because the inner group defines its own `let(:game)`, it replaces the outer one just for these examples. (If a `look` in your specs prints a strange `Exits: .`, that's the Unit 2 "no way out" side quest. This storeroom has no exits yet, and it's a good reason to finish that side quest.)
+Because the inner group defines its own `let(:game)`, it replaces the outer one just for these examples.
 
 Run the specs. The first failure:
 
 ```
-       expected "You stand in the Storeroom. Exits: ." to include "You see: rope, torch, key."
+       expected "You stand in the Storeroom. There is no way out." to include "You see: rope, torch, key."
 ```
 
-Make `look` mention the items. In `lib/game.rb`, require the backpack at the top (`require_relative "backpack"`), create one in `initialize` (`@backpack = Backpack.new`), and change `look`:
+Make `look` mention the items. At the top of `lib/game.rb`, require `backpack`, create one in `initialize`, and update `look`:
 
 ```ruby
+require_relative "backpack"
+
+class Game
+  def initialize(start_room, input: $stdin, output: $stdout)
+    @room = start_room
+    @backpack = Backpack.new
+    @input = input
+    @output = output
+    @finished = false
+  end
+
+  # ...
+
+  private
+
   def look
     text = @room.describe
     text += "\nYou see: #{@room.items.join(", ")}." unless @room.items.empty?
@@ -438,7 +453,7 @@ Run `bundle exec rake`:
             got: "You take: rope, key."
 ```
 
-Where did the torch go? We **changed the array while looping over it**. Remove `rope`, and everything shifts one place to the left, so the loop's next step jumps past `torch` straight to `key`. You can see it in the console:
+Where did the torch go? We **changed the array while looping over it**. Remove `rope`, and everything shifts one place to the left, so the loop's next step jumps past `torch` straight to `key`. You can see it in `irb`:
 
 ```ruby
 items = %w[rope torch key]
@@ -464,6 +479,8 @@ The fix is to loop over a **copy** of the array, and change the original:
 Update `lib/world.rb`:
 
 ```ruby
+require_relative "room"
+
 def build_world
   gate = Room.new("castle gate")
   courtyard = Room.new("courtyard")

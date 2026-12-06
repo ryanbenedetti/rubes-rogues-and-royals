@@ -27,7 +27,7 @@ Run `bundle exec rake`. Everything from Units 1 through 5 should be green. All n
 
 ## Part 1: Play with a hash
 
-You met hashes in Unit 3, where a room used one to remember its exits. They're one of the two data structures you'll use in nearly every Ruby program (the other is the array), so spend a few minutes getting comfortable. Open the console (`ruby bin/console`) and try these. Guess before you press Enter.
+You met hashes in Unit 3, where a room used one to remember its exits. They're one of the two data structures you'll use in nearly every Ruby program (the other is the array), so spend a few minutes getting comfortable. Open `irb` (`bundle exec irb -Ilib`) and try these. Guess before you press Enter.
 
 ```ruby
 stats = { strength: 8, dexterity: 14 }
@@ -165,7 +165,7 @@ rope[:wieght]                          # => nil
 
 The typo doesn't fail where you made it. It returns `nil`, and the program blows up later somewhere that looks unrelated. Your editor can't spot it, and in a big game, a typo in a rarely used code path could hide for weeks. (`rope.fetch(:wieght)` would raise immediately, but you have to remember to use it every time.)
 
-What we want is a **record**: a named, fixed set of fields where a misspelled name fails instantly. Ruby 3.2 added exactly that, called **`Data`**.
+What we want is a **record**: a named, fixed set of fields where a misspelled name fails instantly. Ruby's **`Data`** class (introduced in Ruby 3.2 and standard in Ruby 4) does exactly that.
 
 ### Write the spec first
 
@@ -276,12 +276,18 @@ Add to `spec/backpack_spec.rb`:
   end
 ```
 
-At the top of `lib/backpack.rb`, add `require_relative "items"`, then:
+Require `items` at the top of `lib/backpack.rb`, and add `weight`:
 
 ```ruby
+require_relative "items"
+
+class Backpack
+  # ...
+
   def weight
     carried_weight(@items)
   end
+end
 ```
 
 Run it. Green.
@@ -401,9 +407,12 @@ ArgumentError:
   unknown keyword: :hero
 ```
 
-In `lib/game.rb`, add `require_relative "character"`. Give the game a hero, with Wren as the default:
+In `lib/game.rb`, replace `require_relative "backpack"` with `require_relative "character"` (since `character` already loads `backpack`), and give the game a hero with Wren as the default:
 
 ```ruby
+require_relative "character"
+
+class Game
   DEFAULT_ABILITIES = { strength: 8, dexterity: 14, wits: 12 }.freeze
 
   def initialize(start_room,
@@ -517,7 +526,7 @@ end
 
 - Hashes with symbol keys are how Ruby passes options: `Item.new(name: "rope", weight: 3)` is a hash of arguments in disguise, and Rails passes web request parameters around as a hash.
 - `Hash#fetch` is everywhere in configuration code, because a missing setting should be an error and not a silent `nil`.
-- `Struct` has been in Ruby since the beginning, and many gems use it for small records. `Data` (new in Ruby 3.2) is the immutable version, which is often what you really want.
+- `Struct` has been in Ruby since the beginning, and many gems use it for small records. `Data` is the immutable version, which is often what you really want.
 - YAML and JSON files turn into hashes when you read them, which is exactly how Unit 15 will load the game world.
 
 ## Loot (what you learned)

@@ -1,6 +1,6 @@
 # Unit 2: The Narrator
 
-*Concepts: strings, interpolation, `format`, `join`, `split`, `capitalize`, the ternary operator, `bin/adventure`, `bin/console`, `irb`*
+*Concepts: strings, interpolation, `format`, `join`, `split`, `capitalize`, the ternary operator, `bin/adventure`, `irb`*
 
 ## The story so far
 
@@ -16,6 +16,7 @@ By the end of this unit, these specs will pass:
 - [ ] Strength 8 is narrated as `Strength 8 (-1)`
 - [ ] A courtyard with two exits is narrated as `You stand in the Courtyard. Exits: north, east.`
 - [ ] A room with one exit says `Exit`, not `Exits`
+- [ ] A room with no exits says `There is no way out.`
 - [ ] A room with a two-word name is narrated as `Great Hall`, not `Great hall`
 
 And you'll be able to type `ruby bin/adventure` and watch the narrator speak.
@@ -95,6 +96,8 @@ TypeError:
 Ruby won't glue numbers to text for you. You could wrap each number in `.to_s`, but the result is ugly and easy to get wrong. Ruby has a better tool: **interpolation**. Inside a double-quoted string, anything in `#{}` is evaluated as Ruby and converted to text.
 
 ```ruby
+require_relative "abilities"
+
 def describe_ability(name, score)
   modifier = ability_modifier(score)
   "#{name} #{score} (#{modifier})"
@@ -121,6 +124,8 @@ format("%+d", 0)    # => "+0"
 `%+d` means "show this integer (`d`) with its sign (`+`)". Put it to work:
 
 ```ruby
+require_relative "abilities"
+
 def describe_ability(name, score)
   signed_modifier = format("%+d", ability_modifier(score))
   "#{name} #{score} (#{signed_modifier})"
@@ -201,6 +206,36 @@ end
 
 Read it aloud: "label is `Exit` if there is one exit, otherwise `Exits`." Run `bundle exec rake`. All green.
 
+## No way out
+
+What about a sealed chamber or a brand-new room with an empty exits array? Add the spec:
+
+```ruby
+  it "says there is no way out when there are no exits" do
+    expect(describe_room("cellar", []))
+      .to eq("You stand in the Cellar. There is no way out.")
+  end
+```
+
+```
+       expected: "You stand in the Cellar. There is no way out."
+            got: "You stand in the Cellar. Exits: ."
+```
+
+Handle the empty case early with a guard clause:
+
+```ruby
+def describe_room(name, exits)
+  return "You stand in the #{name.capitalize}. There is no way out." if exits.empty?
+
+  exit_list = exits.join(", ")
+  label = exits.length == 1 ? "Exit" : "Exits"
+  "You stand in the #{name.capitalize}. #{label}: #{exit_list}."
+end
+```
+
+Run `bundle exec rake`. Green.
+
 ## Two-word rooms
 
 The castle has a great hall. Add the spec:
@@ -230,13 +265,15 @@ Ruby's `capitalize` only capitalizes the **first letter of the whole string**, a
 ```ruby
 def describe_room(name, exits)
   title = name.split.map(&:capitalize).join(" ")
+  return "You stand in the #{title}. There is no way out." if exits.empty?
+
   exit_list = exits.join(", ")
   label = exits.length == 1 ? "Exit" : "Exits"
   "You stand in the #{title}. #{label}: #{exit_list}."
 end
 ```
 
-Run `bundle exec rake`. All five specs are green, and so are Unit 1's.
+Run `bundle exec rake`. All six specs are green, and so are Unit 1's.
 
 ## Refactor
 
@@ -266,6 +303,8 @@ end
 #   describe_room("great hall", ["north"]) # => "You stand in the Great Hall. Exit: north."
 def describe_room(name, exits)
   title = name.split.map(&:capitalize).join(" ")
+  return "You stand in the #{title}. There is no way out." if exits.empty?
+
   exit_list = exits.join(", ")
   label = exits.length == 1 ? "Exit" : "Exits"
   "You stand in the #{title}. #{label}: #{exit_list}."
@@ -302,24 +341,17 @@ It's tiny, but it's the first thing you've run that isn't a spec. In every unit 
 
 ## Open the console
 
-Specs tell you whether something works. Sometimes you just want to poke at it. Ruby comes with **`irb`**, an interactive prompt where every line you type is run immediately. Create `bin/console`:
-
-```ruby
-#!/usr/bin/env ruby
-
-require "irb"
-require_relative "../lib/narrator"
-
-IRB.start(__FILE__)
-```
-
-Run it:
+Specs tell you whether something works. Sometimes you just want to poke at it. Ruby comes with **`irb`**, an interactive prompt where every line you type is run immediately. Launch it with your `lib/` folder on the load path and `narrator` preloaded:
 
 ```bash
-ruby bin/console
+bundle exec irb -Ilib -rnarrator
 ```
 
-You get a prompt with your game's code already loaded. Try it:
+- `bundle exec` makes sure `irb` uses the exact gem versions in your `Gemfile`.
+- `-Ilib` adds `lib/` to Ruby's load path so `require` can find your files (the same thing RSpec does automatically).
+- `-rnarrator` requires `lib/narrator.rb` before giving you the prompt.
+
+Try it:
 
 ```ruby
 describe_ability("Wisdom", 10)
@@ -336,15 +368,13 @@ Type `exit` to leave. A few habits will save you hours:
 - **Up arrow** recalls previous lines, and **Ctrl+R** searches your history. Type part of an old line to jump back to it.
 - **Experiment first.** Unsure what `split` does with extra spaces? Try `"  great   hall ".split` in the console before you write a spec.
 
-(If you ever work with Rails, `rails console` is exactly this, with a whole web app loaded.)
-
 ### Scrying: where does a method live?
 
 Ruby can tell you where any method was defined:
 
 ```ruby
 method(:describe_room).source_location
-# => ["/path/to/rubes-rogues-and-royals/bin/../lib/narrator.rb", 21]
+# => ["/path/to/rubes-rogues-and-royals/lib/narrator.rb", 23]
 ```
 
 The answer is a file path and a line number. This works for any method, including ones inside gems you didn't write. When you wonder how something works, go to its source.
@@ -352,7 +382,7 @@ The answer is a file path and a line number. This works for any method, includin
 ## In the wild
 
 - `format` is the same idea as C's `printf`, and Ruby's own `Logger` uses a format template to build every log line.
-- `irb` is written in Ruby, and `rails console` is just `irb` with an application loaded.
+- `irb` is written in Ruby, and `rails console` (or a gem's `bin/console`) is just `IRB.start` wrapped around pre-required files.
 - Almost every Ruby program that prints a number with a sign, a padded column, or a fixed number of decimals uses `format`.
 
 ## Loot (what you learned)
@@ -365,12 +395,12 @@ The answer is a file path and a line number. This works for any method, includin
 - The ternary operator: `condition ? a : b`
 - Triangulation: use a second spec to force a fake implementation to become real
 - Regression: old specs keep guarding old code while you build new code
-- `bin/adventure` runs the game, and `bin/console` lets you play with it
+- `bin/adventure` runs the game, and `bundle exec irb -Ilib` lets you play with your code interactively
 - `_` in `irb` holds the last result, and `source_location` tells you where a method lives
 
 ## Side quests
 
-- **No way out.** Add a spec for a room with an empty exits array. The narration should be `You stand in the Cellar. There is no way out.` What does your method do now?
+- **Oxford exits.** When a room has three or more exits (`["north", "east", "south"]`), narrate them as `Exits: north, east, and south.` Write the spec first. (You'll use the same pattern for monsters in Unit 11.)
 - **The hyphen trap.** Your castle has a stairwell called `Oom-Sattum`. Try `describe_room("Oom-Sattum", ["up"])`. You get `Oom-Sattum`. Write the failing spec for `Oom-Sattum`, then fix it. Hint: `name.gsub(/\b[a-z]/) { |letter| letter.upcase }` capitalizes every letter that starts a word. It works, but test it on `"witch's hut"` before you celebrate. What happens after the apostrophe, and why?
 - **A scrambled inscription.** Over the castle gate, an inscription reads as nonsense. Write `anagram?("listen", "silent")`, which returns `true` when two strings use exactly the same letters. Hints: `downcase`, `chars`, and `sort`. Then make it ignore spaces and punctuation using `delete("^a-z")`, which removes everything that isn't a lowercase letter. Keep this method. The names carved around Oom-Sattum are hiding a secret.
 - **A wider line.** Use `ljust` and `rjust` (look them up in `ri String` or the docs) to print the three abilities in neat columns.

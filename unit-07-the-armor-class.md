@@ -192,7 +192,11 @@ end
 The `nimble` and `clumsy` rows turn green, and the two armored rows are still red. Add the armor:
 
 ```ruby
+require_relative "abilities"
+
+def armor_class_for(dexterity, armor_bonus:)
   10 + ability_modifier(dexterity) + armor_bonus
+end
 ```
 
 All five rows pass.
@@ -320,7 +324,7 @@ Captain Brin eyes your gear. "No armor? Then you'd better find some." An armory 
 
 ### Questions about a collection
 
-Before writing code, try the questions Ruby's collections can answer. Open the console and make some rolls:
+Before writing code, try the questions Ruby's collections can answer. Open `irb` (`bundle exec irb -Ilib`) and make some rolls:
 
 ```ruby
 rolls = [14, 3, 20, 9, 17, 1]
@@ -433,7 +437,7 @@ NoMethodError:
   undefined method 'total_armor_bonus' for an instance of RSpec::ExampleGroups::ArmorInTheBackpack
 ```
 
-Each one is a single question from the console, applied to names:
+Each one is a single question from `irb`, applied to names:
 
 ```ruby
 def total_armor_bonus(names)
@@ -489,9 +493,16 @@ end
             got: "Wren\nStrength 8 (-1)\nDexterity 14 (+2)\nYou carry: rope.\nWeight carried: 3."
 ```
 
-Update `describe_sheet` in `lib/character.rb` (and add `require_relative "combat"` and `require_relative "items"` at the top):
+Require `combat` and `items` at the top of `lib/character.rb`, and update `describe_sheet`:
 
 ```ruby
+require_relative "backpack"
+require_relative "combat"
+require_relative "items"
+require_relative "narrator"
+
+# ...
+
 def describe_sheet(character)
   names = character.backpack.items
   dexterity = character.abilities.fetch(:dexterity, 10)
@@ -533,7 +544,7 @@ And a walkthrough, so the whole path stays covered. Add to `spec/walkthrough_spe
   end
 ```
 
-Notice that `take leather armor` works even though the name has a space in it. That's why Unit 4's `split(" ", 2)` kept everything after the verb together. Run `bundle exec rake`. All green.
+Notice that `take leather armor` works even though the name has a space in it. That's why Unit 4's `split(/\s+/, 2)` kept everything after the verb together. Run `bundle exec rake`. All green.
 
 ## Run the game
 

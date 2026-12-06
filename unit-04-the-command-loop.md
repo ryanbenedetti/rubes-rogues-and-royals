@@ -111,22 +111,23 @@ Green. It ignores the command, which is exactly why we need a second spec.
        expected "You stand in the Castle Gate. Exit: north." to start with "You stand in the Courtyard."
 ```
 
-Now the game must understand **two parts**: a verb (`go`) and a noun (`north`). Strings have a method for breaking text apart. `split(" ", 2)` splits on spaces, into **at most two** pieces:
+Now the game must understand **two parts**: a verb (`go`) and a noun (`north`). Strings have a method for breaking text apart. `split(/\s+/, 2)` splits on one or more whitespace characters, into **at most two** pieces:
 
 ```ruby
-"go north".split(" ", 2)        # => ["go", "north"]
-"look".split(" ", 2)            # => ["look"]
-"take rusty key".split(" ", 2)  # => ["take", "rusty key"]
+"go north".split(/\s+/, 2)        # => ["go", "north"]
+"go   north".split(/\s+/, 2)      # => ["go", "north"]
+"look".split(/\s+/, 2)            # => ["look"]
+"take rusty key".split(/\s+/, 2)  # => ["take", "rusty key"]
 ```
 
 The limit of 2 matters. It keeps everything after the first word together, which will help when items have two-word names. And Ruby lets you pull an array apart into separate variables in one line, called **multiple assignment**:
 
 ```ruby
-verb, noun = "go north".split(" ", 2)
+verb, noun = "go north".split(/\s+/, 2)
 verb   # => "go"
 noun   # => "north"
 
-verb, noun = "look".split(" ", 2)
+verb, noun = "look".split(/\s+/, 2)
 noun   # => nil   (there was nothing to put in it)
 ```
 
@@ -134,7 +135,7 @@ Now you can branch on the verb with a `case` statement. It compares one value ag
 
 ```ruby
   def handle(command)
-    verb, noun = command.split(" ", 2)
+    verb, noun = command.split(/\s+/, 2)
 
     case verb
     when "look"
@@ -212,7 +213,7 @@ What if the player just presses Enter?
             got: "I don't understand ''."
 ```
 
-`"".split(" ", 2)` is an empty array, so `verb` is `nil`. You can match `nil` in a `when` just like anything else. Put it *before* `else`:
+`"".split(/\s+/, 2)` is an empty array, so `verb` is `nil`. You can match `nil` in a `when` just like anything else. Put it *before* `else`:
 
 ```ruby
     when nil
@@ -221,11 +222,11 @@ What if the player just presses Enter?
 
 ### Be forgiving
 
-Players type `LOOK`, `  go north  `, and `Go North`. Add a spec that insists the game copes:
+Players type `LOOK`, `  go north  `, and `Go   North`. Add a spec that insists the game copes:
 
 ```ruby
   it "ignores capital letters and extra spaces" do
-    expect(game.handle("  GO North ")).to start_with("You stand in the Courtyard.")
+    expect(game.handle("  GO   North ")).to start_with("You stand in the Courtyard.")
   end
 ```
 
@@ -236,7 +237,7 @@ Players type `LOOK`, `  go north  `, and `Go North`. Add a spec that insists the
 The game compares `"GO"` to `"go"` and finds no match. Lowercase the text before splitting:
 
 ```ruby
-    verb, noun = command.downcase.split(" ", 2)
+    verb, noun = command.downcase.split(/\s+/, 2)
 ```
 
 Run it again. One failure is fixed, but another appears:
@@ -245,10 +246,10 @@ Run it again. One failure is fixed, but another appears:
        expected "You can't go that way." to start with "You stand in the Courtyard."
 ```
 
-The text still has a trailing space, so the noun is `"north "` and no exit has that name. `strip` removes whitespace from both ends. Chain the two methods before splitting:
+Leading spaces turned into an empty first element before `"go"`. `strip` removes whitespace from both ends. Chain the two methods before splitting:
 
 ```ruby
-    verb, noun = command.strip.downcase.split(" ", 2)
+    verb, noun = command.strip.downcase.split(/\s+/, 2)
 ```
 
 Run `bundle exec rake`. All green.
@@ -298,7 +299,7 @@ class Game
   end
 
   def handle(command)
-    verb, noun = command.strip.downcase.split(" ", 2)
+    verb, noun = command.strip.downcase.split(/\s+/, 2)
 
     case verb
     when "look"
@@ -539,7 +540,7 @@ class Game
   # @param command [String] a line typed by the player
   # @return [String]
   def handle(command)
-    verb, noun = command.strip.downcase.split(" ", 2)
+    verb, noun = command.strip.downcase.split(/\s+/, 2)
 
     case verb
     when "look"
@@ -600,7 +601,7 @@ end
 ## Loot (what you learned)
 
 - `case`/`when`/`else` branches on one value, and `when` accepts several choices
-- `split(" ", 2)` breaks a command into a verb and a noun
+- `split(/\s+/, 2)` breaks a command into a verb and a noun, ignoring extra spaces
 - Multiple assignment: `verb, noun = array`
 - `strip` and `downcase` clean up what the player typed
 - `nil` means "nothing," and calling a method on it is a classic crash

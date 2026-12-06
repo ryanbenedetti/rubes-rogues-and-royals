@@ -145,7 +145,7 @@ A hash stores values under keys, written as `key: value` pairs inside curly brac
 { north: courtyard, east: storeroom }
 ```
 
-You look things up by key: `exits[:north]` gives the courtyard. Where an array asks "what's at position 2?", a hash asks "what's stored under this name?" Try these in `ruby bin/console`:
+You look things up by key: `exits[:north]` gives the courtyard. Where an array asks "what's at position 2?", a hash asks "what's stored under this name?" Try these in `bundle exec irb -Ilib`:
 
 ```ruby
 exits = { north: "the hall" }
@@ -325,15 +325,21 @@ NoMethodError:
   undefined method 'describe' for an instance of Room
 ```
 
-At the top of `lib/room.rb` add `require_relative "narrator"`, and then add the method:
+Require `narrator` at the top of `lib/room.rb`, and add the method:
 
 ```ruby
+require_relative "narrator"
+
+class Room
+  # ...
+
   def describe
     describe_room(@name, exits)
   end
+end
 ```
 
-Symbols work fine here: `[:south].join(", ")` produces `"south"`. Run `bundle exec rake`. Green. (If a room with no exits narrates oddly, that's the "no way out" side quest from Unit 2 waiting for you.)
+Symbols work fine here: `[:south].join(", ")` produces `"south"`. Run `bundle exec rake`. Green.
 
 ## Refactor the spec
 
@@ -459,7 +465,18 @@ You stand in the Great Hall. Exit: south.
 
 You're walking through a world of connected rooms. It isn't interactive yet, because you hardcoded the path. In Unit 4, the player will choose.
 
-Try it in the console too (`ruby bin/console`, then `require_relative "../lib/world"` if it isn't loaded). `room = build_world`, then `room.go(:north).go(:north).describe`. The `_` variable holds the last result.
+Try it in `irb` too:
+
+```bash
+bundle exec irb -Ilib -rworld
+```
+
+```ruby
+room = build_world
+room.go(:north).go(:north).describe
+```
+
+The `_` variable holds the last result.
 
 ## Final code
 
@@ -542,7 +559,7 @@ end
 - **Break the compass.** Write a spec that `courtyard.connect(:sideways, hall)` fails. (RSpec's `raise_error` matcher is covered in Unit 14. Look ahead if you're curious: `expect { ... }.to raise_error(KeyError)`.)
 - **Put a name to it.** Define `to_s` on `Room` so that `puts room` prints the room's description. Write the spec first.
 - **A bigger castle.** Add a stairwell and a dungeon to `build_world`. Connect them with `:down`. Does the great hall describe itself correctly with two exits?
-- **Who can call what?** `add_exit` is public because other rooms need to call it. Try calling `courtyard.add_exit(:north, hall)` from the console, and think about why that's less safe than `connect`. (In Unit 4, you'll meet `private`.)
+- **Who can call what?** `add_exit` is public because other rooms need to call it. Try calling `courtyard.add_exit(:north, hall)` from `irb`, and think about why that's less safe than `connect`. (In Unit 4, you'll meet `private`.)
 - **A typo.** Call `courtyard.go(:nroth)`. What do you get? Does it feel like a bug waiting to happen?
 
 ## Next quest
