@@ -14,7 +14,7 @@ Each unit introduces a core Ruby concept through a story beat, pairs it with fai
 Clone the repository, install dependencies, and verify your test runner:
 
 ```bash
-git clone <your-repo-url>
+git clone git@github.com:ryanbenedetti/rubes-rogues-and-royals.git
 cd rubes-rogues-and-royals
 bundle install
 bundle exec rspec
