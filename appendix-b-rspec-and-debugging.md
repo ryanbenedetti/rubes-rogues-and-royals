@@ -40,10 +40,16 @@ bundle exec rspec --format documentation  # Print readable nested spec names
 
 ## Interactive Debugging in IRB
 
-Drop into an interactive console with your entire game loaded:
+Drop into a plain interactive Ruby session and require whichever file you want to inspect:
 
 ```bash
-bundle exec irb -Ilib -rtazm
+irb
+```
+
+Inside IRB, load a file from `lib/` using `require_relative`:
+
+```ruby
+require_relative "lib/ride_on"
 ```
 
 Useful inspection tools inside IRB:
