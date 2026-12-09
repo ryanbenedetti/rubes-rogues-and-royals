@@ -38,7 +38,7 @@ bundle exec irb -Ilib -rtazm
 
 ## Curriculum
 
-* **Unit 01:** Ride On *(Toolchain, IRB, Expressions & Your First Spec)*
+* **Unit 01:** Ride On *(IRB REPL, Expressions, First Failing Spec & Running Ruby)*
 * **Unit 02:** The Narrator *(Strings, Interpolation & Command-Line Output)*
 * **Units 03–06:** Core Foundations *(Methods, Control Flow, Collections & Classes)*
 * **Units 07–11:** State & Iteration *(RSpec Matchers, Mutation, Hashes & `Enumerable`)*
