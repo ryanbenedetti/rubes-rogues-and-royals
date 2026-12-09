@@ -23,7 +23,6 @@ rubes-rogues-and-royals/
 │       └── game.rb              # Main command loop (Unit 18)
 ├── spec/
 │   └── ...                      # Full RSpec test suite
-├── Gemfile
 ├── README.md
 └── tazm.gemspec                 # Gem packaging specification (Unit 18)
 ```

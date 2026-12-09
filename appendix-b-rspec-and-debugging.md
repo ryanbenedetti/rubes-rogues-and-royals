@@ -3,10 +3,10 @@
 ## Running Your Specs
 
 ```bash
-bundle exec rspec                         # Run the entire test suite
-bundle exec rspec spec/cage_spec.rb       # Run a single spec file
-bundle exec rspec spec/cage_spec.rb:14    # Run only the example at line 14
-bundle exec rspec --format documentation  # Print readable nested spec names
+rspec                         # Run the entire test suite
+rspec spec/cage_spec.rb       # Run a single spec file
+rspec spec/cage_spec.rb:14    # Run only the example at line 14
+rspec --format documentation  # Print readable nested spec names
 ```
 
 ---

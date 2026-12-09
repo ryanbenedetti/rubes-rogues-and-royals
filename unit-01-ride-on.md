@@ -42,7 +42,7 @@ An interactive Ruby session gives you instant feedback—every expression you ty
 ## 2. Your First Failing Spec (`Red`)
 `irb` is great for testing sparks, but everything vanishes when you close the session—and we never trust a spell we haven't tested. In test-driven development, you write (or run) a failing expectation **before** writing implementation code.
 
-Inspect `spec/ride_on_spec.rb`:
+Create `spec/ride_on_spec.rb`:
 
 ```ruby
 require_relative "../lib/ride_on"
@@ -60,7 +60,7 @@ end
 Run the test suite from your terminal:
 
 ```bash
-bundle exec rspec
+rspec
 ```
 
 RSpec fails immediately with a `LoadError: cannot load such file -- .../lib/ride_on`. Read that error message carefully: Ruby is telling you exactly what is missing.
@@ -80,7 +80,7 @@ puts departure_banner if __FILE__ == $PROGRAM_NAME
 
 1. Run RSpec again to watch the test turn green:
    ```bash
-   bundle exec rspec
+   rspec
    # => 1 example, 0 failures
    ```
 2. Now run `lib/ride_on.rb` directly as a standalone Ruby program from your terminal:
@@ -96,4 +96,4 @@ puts departure_banner if __FILE__ == $PROGRAM_NAME
 ---
 
 ## Checkpoint Challenge
-Can you refactor `("=" * 25)` inside `departure_banner` using at least one other Ruby expression that produces 25 equal signs (such as `Array.new(25, "=").join`), while keeping `bundle exec rspec` green? Once your tests pass, ride on to **Unit 02: The Narrator**.
+Can you refactor `("=" * 25)` inside `departure_banner` using at least one other Ruby expression that produces 25 equal signs (such as `Array.new(25, "=").join`), while keeping `rspec` green? Once your tests pass, ride on to **Unit 02: The Narrator**.
