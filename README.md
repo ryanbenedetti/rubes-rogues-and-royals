@@ -9,15 +9,15 @@ Each unit introduces a core Ruby concept through a story beat, pairs it with fai
 ## Prerequisites & Quick Start
 
 * **Ruby:** 4.0+
-* **Bundler:** Included with Ruby
+* **RSpec:** `gem install rspec`
 
-Clone the repository, install dependencies, and verify your test runner:
+Clone the repository, install RSpec, and verify your test runner:
 
 ```bash
-git clone [https://github.com/ryanbenedetti/rubes-rogues-and-royals.git](https://github.com/ryanbenedetti/rubes-rogues-and-royals.git)
+git clone https://github.com/ryanbenedetti/rubes-rogues-and-royals.git
 cd rubes-rogues-and-royals
-bundle install
-bundle exec rspec
+gem install rspec
+rspec
 ```
 
 You can also open an interactive Ruby session at any point:
@@ -31,7 +31,7 @@ irb
 ## How Each Unit Works
 
 1. **Read the Narrative Beat:** See what obstacle stands between your rube and the dragon's vault.
-2. **Run the Specs:** Execute `bundle exec rspec` to watch the unit's expectations fail (`red`).
+2. **Run the Specs:** Execute `rspec` to watch the unit's expectations fail (`red`).
 3. **Write the Ruby:** Implement the classes, methods, or modules in `lib/` until the suite passes (`green`), then refactor cleanly.
 
 ---
