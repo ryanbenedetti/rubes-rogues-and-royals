@@ -215,7 +215,7 @@ Now that hit points are on the character, the character can also know its own **
   end
 ```
 
-(This is why we named the Unit 7 method `armor_class_for`. A method called `armor_class` that calls a method called `armor_class` would only call itself.) Add `require_relative "combat"`, `require_relative "items"`, and `require_relative "dice"` at the top of `lib/character.rb`.
+(This is why we named the Unit 7 method `armor_class_for`. A method called `armor_class` that calls a method called `armor_class` would only call itself.)
 
 The sheet can now use it, and show hit points. **Change the spec first.** Update the first example in `describe "describe_sheet"` in `spec/character_spec.rb`:
 
@@ -289,7 +289,7 @@ end
 
 ### One attack, many attackers
 
-Monsters and heroes both attack. They roll a d20, add a bonus, compare with the target's armor class, and on a hit, hurt the target. The only differences are the bonus and the damage. Rather than write that logic twice, write it once as a method that both can call. We'll test it through the monster first. Add to `spec/monster_spec.rb`:
+Monsters and heroes both attack. They roll a d20, add a bonus, compare with the target's armor class, and on a hit, hurt the target. The only differences are the bonus and the damage. Rather than write that logic twice, write it once as a method that both can call. We'll test it through the monster first. Add `require "character"` at the top of `spec/monster_spec.rb`, and add:
 
 ```ruby
   describe "attacking" do
@@ -314,16 +314,21 @@ Monsters and heroes both attack. They roll a d20, add a bonus, compare with the 
   end
 ```
 
-(Add `require "character"` at the top of the file.) Wren's armor class is 12. The goblin's bonus is +4, so a roll of 8 totals 12 and ties, which hits. A roll of 7 totals 11 and misses.
+Wren's armor class is 12. The goblin's bonus is +4, so a roll of 8 totals 12 and ties, which hits. A roll of 7 totals 11 and misses.
 
 ```
 NoMethodError:
   undefined method 'attack' for an instance of Monster
 ```
 
-Now the shared method. In `lib/combat.rb`, add `require_relative "dice"` at the top, and:
+Now the shared method. Require `dice` at the top of `lib/combat.rb`, and add `make_attack`:
 
 ```ruby
+require_relative "abilities"
+require_relative "dice"
+
+# ...
+
 # Rolls to attack, and applies the damage on a hit.
 #
 # @param attack_bonus [Integer]
@@ -343,19 +348,25 @@ end
 
 Notice what the `target` has to be: *anything* that answers `armor_class` and `take_damage`. It doesn't matter whether it's a `Monster` or a `Character`. Ruby doesn't check the class, it only cares whether the object responds to the method. This is called **duck typing**, from the saying "if it walks like a duck and quacks like a duck, it's a duck."
 
-Then the monster's attack is one line:
+Then require `combat` at the top of `lib/monster.rb`, and add `attack`:
 
 ```ruby
+require_relative "combat"
+
+class Monster
+  # ...
+
   def attack(target, roller: method(:roll_die))
     make_attack(attack_bonus: @attack_bonus, damage: @damage, target: target, roller: roller)
   end
+end
 ```
 
-Add `require_relative "combat"` to the top of `lib/monster.rb`. Run `bundle exec rake`. Green.
+Run `bundle exec rake`. Green.
 
 ### The hero strikes back
 
-The hero's attack bonus comes from Strength, plus 2 for training, and their sword does 4 damage. Add specs to `spec/character_spec.rb`:
+The hero's attack bonus comes from Strength, plus 2 for training, and their sword does 4 damage. Add `require "monster"` at the top of `spec/character_spec.rb`, and add:
 
 ```ruby
   describe "attacking" do
@@ -387,9 +398,17 @@ The hero's attack bonus comes from Strength, plus 2 for training, and their swor
   end
 ```
 
-(Add `require "monster"` at the top.) With +4 to attack, a roll of 8 totals 12 and hits, and a roll of 7 totals 11 and misses.
+With +4 to attack, a roll of 8 totals 12 and hits, and a roll of 7 totals 11 and misses. Require `abilities` at the top of `lib/character.rb`, and add the methods:
 
 ```ruby
+require_relative "abilities"
+require_relative "backpack"
+require_relative "combat"
+require_relative "items"
+require_relative "narrator"
+
+# ...
+
   def attack_bonus
     ability_modifier(abilities.fetch(:strength, 10)) + 2
   end
@@ -403,13 +422,13 @@ The hero's attack bonus comes from Strength, plus 2 for training, and their swor
   end
 ```
 
-Add `require_relative "abilities"` to the top of `lib/character.rb` as well. Run `bundle exec rake`. Green.
+Run `bundle exec rake`. Green.
 
 You can see the shape of the design: the *rule* for an attack lives in exactly one place (`make_attack`), and each kind of fighter supplies its own numbers. (`Monster` and `Character` also both define `take_damage`. Unit 16 and Unit 17 will show two ways to remove that duplication.)
 
 ## Part 4: The fight, in the game
 
-Rooms can now hold a monster. Add specs to `spec/room_spec.rb`:
+Rooms can now hold a monster. Add `require "monster"` at the top of `spec/room_spec.rb`, and add:
 
 ```ruby
   it "has no monster unless one is placed in it" do
@@ -428,7 +447,7 @@ Rooms can now hold a monster. Add specs to `spec/room_spec.rb`:
   end
 ```
 
-(Add `require "monster"` at the top.) In `lib/room.rb`, accept a keyword, and make the monster something you can both read *and* write. That's what `attr_accessor` is for: a reader and a writer in one line:
+In `lib/room.rb`, accept a keyword, and make the monster something you can both read *and* write. That's what `attr_accessor` is for: a reader and a writer in one line:
 
 ```ruby
   attr_reader :name, :items
@@ -447,7 +466,7 @@ Rooms can now hold a monster. Add specs to `spec/room_spec.rb`:
 
 ### Narrating an attack
 
-Add a spec to `spec/narrator_spec.rb` (with `require "combat"` at the top):
+Add `require "combat"` at the top of `spec/narrator_spec.rb`, and add:
 
 ```ruby
 RSpec.describe "describe_attack" do
@@ -475,7 +494,7 @@ end
 
 ### The attack command
 
-Now the game. Add a nested group to `spec/game_spec.rb`:
+Now the game. Add `require "monster"` to the top of `spec/game_spec.rb`, and add a nested group:
 
 ```ruby
   describe "a fight" do
@@ -484,17 +503,15 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
     end
     let(:tunnel) { Room.new("crystal tunnel", monster: goblin) }
     let(:wren) { Character.new(name: "Wren", abilities: { strength: 8, dexterity: 14 }) }
-
-    def game_with(*rolls, room: tunnel, hero: wren)
-      Game.new(room, hero: hero, roller: loaded_dice(*rolls))
-    end
+    let(:rolls) { [] }
+    let(:game) { Game.new(tunnel, hero: wren, roller: loaded_dice(*rolls)) }
 
     it "mentions the monster when you look" do
-      expect(game_with.handle("look")).to include("A goblin lurks here.")
+      expect(game.handle("look")).to include("A goblin lurks here.")
     end
 
     it "lets you strike, and then the monster strikes back" do
-      game = game_with(15, 3)
+      rolls.push(15, 3)
 
       expect(game.handle("attack")).to eq(
         "Wren rolls 15 and hits for 4.\nThe goblin rolls 3 and misses."
@@ -503,7 +520,7 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
     end
 
     it "hurts you when the monster hits" do
-      game = game_with(2, 10)
+      rolls.push(2, 10)
 
       expect(game.handle("attack")).to eq(
         "Wren rolls 2 and misses.\nThe goblin rolls 10 and hits for 3."
@@ -512,7 +529,7 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
     end
 
     it "defeats the monster and clears it from the room" do
-      game = game_with(15, 3, 15)
+      rolls.push(15, 3, 15)
 
       game.handle("attack")
 
@@ -524,36 +541,46 @@ Now the game. Add a nested group to `spec/game_spec.rb`:
 
     it "ends the game if you fall" do
       hurt_wren = Character.new(name: "Wren", abilities: { strength: 8, dexterity: 14 }, hit_points: 3)
-      game = game_with(1, 20, hero: hurt_wren)
+      rolls.push(1, 20)
+      doomed = Game.new(tunnel, hero: hurt_wren, roller: loaded_dice(*rolls))
 
-      reply = game.handle("attack")
+      reply = doomed.handle("attack")
 
       expect(reply).to end_with("You collapse in the glittering dark. Game over.")
-      expect(game).to be_finished
+      expect(doomed).to be_finished
     end
 
     it "has nothing to fight in a quiet room" do
-      game = game_with(room: Room.new("courtyard"))
+      quiet = Game.new(Room.new("courtyard"), hero: wren)
 
-      expect(game.handle("attack")).to eq("There is nothing to fight here.")
+      expect(quiet.handle("attack")).to eq("There is nothing to fight here.")
     end
 
     it "doesn't attack something that isn't there" do
-      expect(game_with.handle("attack dragon")).to eq("You don't see dragon here.")
+      expect(game.handle("attack dragon")).to eq("You don't see dragon here.")
     end
   end
 ```
 
-(Add `require "monster"` to the top of the file.) Notice the loaded dice again. The sequence in the second example is *hero roll, monster roll*, and the whole fight is exactly predictable. That's Unit 8 paying off.
+Notice the loaded dice again. The sequence in the second example is *hero roll, monster roll*, and the whole fight is exactly predictable. That's Unit 8 paying off.
 
 ```
 NoMethodError:
   undefined method 'monster' for ...
 ```
 
-(Or `I don't understand 'attack'.` — follow the errors.) In `lib/game.rb`, add `require_relative "monster"`. Update `look` so a monster announces itself, add a branch to `handle`, and add the method:
+(Or `I don't understand 'attack'.` — follow the errors.) Require `monster` at the top of `lib/game.rb`, update `look` so a monster announces itself, add a branch to `handle`, and add the method:
 
 ```ruby
+require_relative "character"
+require_relative "checks"
+require_relative "monster"
+
+class Game
+  # ...
+
+  private
+
   def look
     text = @room.describe
     text += "\nYou see: #{@room.items.join(", ")}." unless @room.items.empty?
@@ -594,9 +621,14 @@ One round means: you strike; if the monster survives, it strikes back; and if th
 
 ### The ambush
 
-Put a goblin in the tunnel. In `lib/world.rb`, add `require_relative "monster"` and change the tunnel:
+Put a goblin in the tunnel. Require `monster` at the top of `lib/world.rb`, and change the tunnel:
 
 ```ruby
+require_relative "monster"
+require_relative "room"
+
+def build_world
+  # ...
   goblin = Monster.new(name: "goblin", hit_points: 7, armor_class: 12, attack_bonus: 4, damage: 3)
   tunnel = Room.new("crystal tunnel", monster: goblin)
 ```
@@ -701,7 +733,6 @@ end
 require_relative "abilities"
 require_relative "backpack"
 require_relative "combat"
-require_relative "dice"
 require_relative "items"
 require_relative "narrator"
 

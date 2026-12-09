@@ -104,7 +104,7 @@ Add specs for the table itself:
   end
 ```
 
-`map(&:value)` asks every treasure for its value, and gives you an array of the answers. (You've used `map` already, in Unit 6. We'll look at it properly in a moment.)
+`map(&:value)` asks every treasure for its value, and gives you an array of the answers. (We'll look at both `map` and that `&:value` shorthand in a moment.)
 
 ```
 NameError:
@@ -158,6 +158,8 @@ NoMethodError:
 Define a method on the module itself using `def self.name`. Inside a module definition, `self` is the module being defined, so `def self.drop` creates a method you call as `Loot.drop`:
 
 ```ruby
+require_relative "dice"
+
 module Loot
   # ...
 
@@ -167,13 +169,13 @@ module Loot
 end
 ```
 
-Add `require_relative "dice"` at the top of the file. The roller is asked for a die with `TABLE.size` sides (six). Because arrays count from zero, a roll of 1 becomes index 0. `fetch` raises an error if a bad roll somehow gets through. Run `bundle exec rake`. Green.
+The roller is asked for a die with `TABLE.size` sides (six). Because arrays count from zero, a roll of 1 becomes index 0. `fetch` raises an error if a bad roll somehow gets through. Run `bundle exec rake`. Green.
 
 The table is data, and the rule for rolling on it is code, and both live in one tidy module.
 
 ## Part 2: Play with map, reduce, and partition
 
-Before you work with a hoard of treasure, try three of Ruby's most useful collection methods. In the console, make an array of values:
+Before you work with a hoard of treasure, try three of Ruby's most useful collection methods. In `irb` (`bundle exec irb -Ilib`), make an array of values:
 
 ```ruby
 values = [2, 25, 100, 5]
@@ -187,6 +189,13 @@ values                               # => [2, 25, 100, 5]   (unchanged)
 ```
 
 `map` runs the block on every element and collects the results into a **new array** of the same length. The original is untouched. (There's a `map!` that changes the array in place. Methods that end in `!` are the dangerous ones. Be wary.)
+
+And remember `map(&:capitalize)` from Unit 2 and `map(&:value)` just now? When a block just calls a single method with no arguments on each element, `&` turns a symbol into a block that calls that method:
+
+```ruby
+values.map { |value| value.even? }   # => [true, false, true, false]
+values.map(&:even?)                  # => [true, false, true, false]
+```
 
 ### reduce: boil a collection down to one thing
 
@@ -276,7 +285,7 @@ Run `bundle exec rake`. Green, including the empty hoard: `reduce(0)` starts at 
 
 ### Narrating a hoard
 
-Now a sentence for the player. Add to `spec/narrator_spec.rb` (with `require "loot"` at the top):
+Now a sentence for the player. Add `require "loot"` at the top of `spec/narrator_spec.rb`, and add:
 
 ```ruby
 RSpec.describe "describe_hoard" do
@@ -300,7 +309,14 @@ RSpec.describe "describe_hoard" do
 end
 ```
 
+Require `loot` at the top of `lib/narrator.rb`, and add `describe_hoard`:
+
 ```ruby
+require_relative "abilities"
+require_relative "loot"
+
+# ...
+
 def describe_hoard(treasures)
   return "You haven't found any treasure yet." if treasures.empty?
 
@@ -315,11 +331,11 @@ def describe_hoard(treasures)
 end
 ```
 
-Add `require_relative "loot"` at the top of `lib/narrator.rb`. Run `bundle exec rake`. Green. That's a good moment to notice: in the span of a few lines, you used `partition`, `map`, `reduce` (inside `total_value`), and `join`, and each does one clear thing.
+Run `bundle exec rake`. Green. That's a good moment to notice: in the span of a few lines, you used `partition`, `map`, `reduce` (inside `total_value`), and `join`, and each does one clear thing.
 
 ## Part 4: The hero's hoard
 
-The hero needs somewhere to keep what's found. Add to `spec/character_spec.rb`:
+The hero needs somewhere to keep what's found. Add `require "loot"` at the top of `spec/character_spec.rb`, and add:
 
 ```ruby
   it "starts with no treasure" do
@@ -336,7 +352,7 @@ The hero needs somewhere to keep what's found. Add to `spec/character_spec.rb`:
   end
 ```
 
-(Add `require "loot"` to the file.) Add the field and a default of a fresh array in `lib/character.rb`:
+Add the field and a default of a fresh array in `lib/character.rb`:
 
 ```ruby
 Character = Struct.new(:name, :abilities, :backpack, :hit_points, :treasures,
@@ -355,7 +371,7 @@ Now the game. This changes behavior you already specified in Unit 9, so **change
 
 ```ruby
     it "defeats the monster, clears it from the room, and takes its loot" do
-      game = game_with(15, 3, 15, 4)
+      rolls.push(15, 3, 15, 4)
 
       game.handle("attack")
 
@@ -369,7 +385,7 @@ Now the game. This changes behavior you already specified in Unit 9, so **change
     end
 
     it "says you have found nothing before you've found anything" do
-      expect(game_with.handle("hoard")).to eq("You haven't found any treasure yet.")
+      expect(game.handle("hoard")).to eq("You haven't found any treasure yet.")
     end
 ```
 
@@ -390,9 +406,21 @@ Run the specs:
             got: "Wren rolls 15 and hits for 4.\nThe goblin is defeated!"
 ```
 
-In `lib/game.rb`, add `require_relative "loot"`. Update the defeat branch of `attack`:
+Require `loot` at the top of `lib/game.rb`, update the defeat branch of `attack`, and add a branch to `handle`:
 
 ```ruby
+require_relative "character"
+require_relative "checks"
+require_relative "loot"
+require_relative "monster"
+
+# ...
+
+    when "hoard"
+      describe_hoard(@hero.treasures)
+
+# ...
+
     if monster.defeated?
       @room.monster = nil
       treasure = Loot.drop(roller: @roller)
@@ -400,13 +428,6 @@ In `lib/game.rb`, add `require_relative "loot"`. Update the defeat branch of `at
       lines << "The #{monster.name} is defeated!"
       lines << "It drops a #{treasure.name} (worth #{treasure.value})."
     else
-```
-
-And add a branch to `handle`:
-
-```ruby
-    when "hoard"
-      describe_hoard(@hero.treasures)
 ```
 
 Run `bundle exec rake`. All green.
@@ -499,6 +520,7 @@ end
 - `def self.name` defines a method you call on the module itself: `Loot.drop`
 - Constants start with a capital letter, and `freeze` locks a collection
 - `map` makes a new array of the same size, and the original is unchanged
+- `&:method` turns a symbol into a block that calls that method on each element
 - `reduce` boils a collection down to a single value, carrying a running result
 - Without a starting value, `reduce` begins with the first element, and gives `nil` for an empty collection
 - `partition` returns two arrays: the elements that passed, then the rest
@@ -511,7 +533,7 @@ end
 - **Sort the hoard.** Show the hoard from most to least valuable. Hint: `sort_by { |treasure| -treasure.value }`.
 - **Count the duplicates.** If you find two glass beads, show `glass bead x2`. Hint: `tally`.
 - **A second table.** Make a bigger table for tougher monsters, and let each monster choose which table it rolls on. Where would you put that choice?
-- **Hunt the typo.** Call `Loot::TABEL` in the console. What error do you get? Compare with `Loot.drop(roller: ->(sides) { 9 })`. Which failures are loud, and which are quiet?
+- **Hunt the typo.** Call `Loot::TABEL` in `irb`. What error do you get? Compare with `Loot.drop(roller: ->(sides) { 9 })`. Which failures are loud, and which are quiet?
 - **Tidy the top level.** Right now `carried_weight`, `armor_pieces`, and friends are loose methods at the top level. Move them into a module called `Gear`. What has to change in the code that calls them? (You'll do this properly for the whole game in Unit 18.)
 
 ## Next quest

@@ -138,11 +138,13 @@ You've called `each` on arrays hundreds of times. Now you'll write one. The key 
 
 ```ruby
   def each
+    return enum_for(:each) unless block_given?
+
     @monsters.each { |monster| yield monster }
   end
 ```
 
-The caller's block gets each monster in turn, just as it would from an array. Run `bundle exec rake`. Green.
+The caller's block gets each monster in turn, just as it would from an array. (`return enum_for(:each) unless block_given?` is Ruby's standard idiom so calling `encounter.each` without a block returns an `Enumerator` instead of crashing, just like `Array#each` does.) Run `bundle exec rake`. Green.
 
 There's nothing special about Ruby's built-in `each`. It does exactly this: it loops over its contents, and `yield`s each one. When you wrote `pack.each do |item| ... end` in Unit 5, the block was run by a `yield` inside `Array#each`.
 
@@ -182,6 +184,8 @@ Don't take it on faith. Temporarily change `each` to announce itself:
 
 ```ruby
   def each
+    return enum_for(:each) unless block_given?
+
     @monsters.each do |monster|
       puts "each yields #{monster.name}"
       yield monster
@@ -313,9 +317,14 @@ Update the room's specs **first**. Replace the two monster examples you wrote in
   end
 ```
 
-In `lib/room.rb`, add `require_relative "encounter"`, and replace the `monster` accessor:
+Require `encounter` at the top of `lib/room.rb`, and replace the `monster` accessor:
 
 ```ruby
+require_relative "encounter"
+require_relative "narrator"
+
+class Room
+  # ...
   attr_reader :name, :items, :encounter
 
   def initialize(name, items: [], monsters: [])
@@ -386,24 +395,23 @@ Now the game. This changes behavior you specified in Units 9 and 10, so **change
                   attack_bonus: 2, damage: 2, speed: 14)
     end
     let(:wren) { Character.new(name: "Wren", abilities: { strength: 8, dexterity: 14 }) }
-
-    def game_with(*rolls, monsters: [goblin], hero: wren)
-      room = Room.new("crystal tunnel", monsters: monsters)
-      Game.new(room, hero: hero, roller: loaded_dice(*rolls))
-    end
+    let(:monsters) { [goblin] }
+    let(:tunnel) { Room.new("crystal tunnel", monsters: monsters) }
+    let(:rolls) { [] }
+    let(:game) { Game.new(tunnel, hero: wren, roller: loaded_dice(*rolls)) }
 
     it "mentions a lone monster when you look" do
-      expect(game_with.handle("look")).to include("A goblin lurks here.")
+      expect(game.handle("look")).to include("A goblin lurks here.")
     end
 
     it "mentions every monster when you look" do
-      reply = game_with(monsters: [goblin, rat]).handle("look")
+      crowd = Game.new(Room.new("crystal tunnel", monsters: [goblin, rat]), hero: wren)
 
-      expect(reply).to include("A goblin and a giant rat lurk here.")
+      expect(crowd.handle("look")).to include("A goblin and a giant rat lurk here.")
     end
 
     it "lets you strike, and then the monster strikes back" do
-      game = game_with(15, 3)
+      rolls.push(15, 3)
 
       expect(game.handle("attack")).to eq(
         "Wren rolls 15 and hits for 4.\nThe goblin rolls 3 and misses."
@@ -412,7 +420,7 @@ Now the game. This changes behavior you specified in Units 9 and 10, so **change
     end
 
     it "hurts you when the monster hits" do
-      game = game_with(2, 10)
+      rolls.push(2, 10)
 
       expect(game.handle("attack")).to eq(
         "Wren rolls 2 and misses.\nThe goblin rolls 10 and hits for 3."
@@ -421,7 +429,7 @@ Now the game. This changes behavior you specified in Units 9 and 10, so **change
     end
 
     it "defeats the monster, clears it from the room, and takes its loot" do
-      game = game_with(15, 3, 15, 4)
+      rolls.push(15, 3, 15, 4)
 
       game.handle("attack")
 
@@ -435,9 +443,11 @@ Now the game. This changes behavior you specified in Units 9 and 10, so **change
     end
 
     it "lets you choose your target" do
-      game = game_with(15, 2, 3, monsters: [goblin, rat])
+      rolls.push(15, 2, 3)
+      crowd = Game.new(Room.new("crystal tunnel", monsters: [goblin, rat]),
+                       hero: wren, roller: loaded_dice(*rolls))
 
-      expect(game.handle("attack giant rat")).to eq(
+      expect(crowd.handle("attack giant rat")).to eq(
         "Wren rolls 15 and hits for 4.\n" \
         "The giant rat is defeated!\n" \
         "It drops a glass bead (worth 5).\n" \
@@ -446,9 +456,11 @@ Now the game. This changes behavior you specified in Units 9 and 10, so **change
     end
 
     it "strikes the first monster when you don't choose, and the fastest strikes back first" do
-      game = game_with(15, 19, 3, monsters: [goblin, rat])
+      rolls.push(15, 19, 3)
+      crowd = Game.new(Room.new("crystal tunnel", monsters: [goblin, rat]),
+                       hero: wren, roller: loaded_dice(*rolls))
 
-      expect(game.handle("attack")).to eq(
+      expect(crowd.handle("attack")).to eq(
         "Wren rolls 15 and hits for 4.\n" \
         "The giant rat rolls 19 and hits for 2.\n" \
         "The goblin rolls 3 and misses."
@@ -460,26 +472,30 @@ Now the game. This changes behavior you specified in Units 9 and 10, so **change
     it "ends the round when you fall, without waiting for the rest" do
       hurt_wren = Character.new(name: "Wren", abilities: { strength: 8, dexterity: 14 },
                                 hit_points: 2)
-      game = game_with(1, 19, monsters: [goblin, rat], hero: hurt_wren)
+      rolls.push(1, 19)
+      doomed = Game.new(Room.new("crystal tunnel", monsters: [goblin, rat]),
+                        hero: hurt_wren, roller: loaded_dice(*rolls))
 
-      expect(game.handle("attack")).to eq(
+      expect(doomed.handle("attack")).to eq(
         "Wren rolls 1 and misses.\n" \
         "The giant rat rolls 19 and hits for 2.\n" \
         "You collapse in the glittering dark. Game over."
       )
-      expect(game).to be_finished
+      expect(doomed).to be_finished
     end
 
     it "has nothing to fight in a quiet room" do
-      expect(game_with(monsters: []).handle("attack")).to eq("There is nothing to fight here.")
+      quiet = Game.new(Room.new("courtyard"), hero: wren)
+
+      expect(quiet.handle("attack")).to eq("There is nothing to fight here.")
     end
 
     it "doesn't attack something that isn't there" do
-      expect(game_with.handle("attack dragon")).to eq("You don't see dragon here.")
+      expect(game.handle("attack dragon")).to eq("You don't see dragon here.")
     end
 
     it "says you have found nothing before you've found anything" do
-      expect(game_with.handle("hoard")).to eq("You haven't found any treasure yet.")
+      expect(game.handle("hoard")).to eq("You haven't found any treasure yet.")
     end
   end
 ```
@@ -614,6 +630,8 @@ class Encounter
 
   # Yields each monster, in the order they arrived.
   def each
+    return enum_for(:each) unless block_given?
+
     @monsters.each { |monster| yield monster }
   end
 
@@ -646,7 +664,7 @@ end
 ## Loot (what you learned)
 
 - `yield` runs the block that was attached to the method call, with the values you give it
-- Your own `each` is just a loop that yields each element
+- Your own `each` is just a loop that yields each element (and returns `enum_for(:each)` when no block is given)
 - `include Enumerable` gives a class dozens of methods, as long as it has an `each`
 - Every Enumerable method calls your `each` behind the scenes
 - `none?`, `find`, `first`, `count`, `map`, and `sort_by` all work on your own collection
@@ -660,7 +678,6 @@ end
 ## Side quests
 
 - **Write your own `select`.** Add `my_select` to `Encounter` using only `each` and `yield`. Hint: start with an empty array, run `each`, and add the monsters for which the block returns something truthy. Then do `my_map` and `my_find`.
-- **Each without a block.** Call `Encounter.new.each` with no block. What happens? Look up `enum_for` and `block_given?` to make `each` return an enumerator when there's no block.
 - **Number the targets.** Make `look` show `1. goblin`, `2. giant rat`. Hint: `each_with_index` or `map.with_index(1)`. Then let `attack 2` pick the second monster.
 - **Real initiative.** Instead of a fixed speed, have each monster roll a d20 plus its speed modifier for the order. Hand the dice in, as always. What gets harder to test? What does it do to your loaded dice sequences?
 - **The weakest first.** Add a `weakest` method to `Encounter` using `min_by`. Use it to pick the target when the player doesn't choose.

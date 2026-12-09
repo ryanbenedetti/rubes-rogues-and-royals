@@ -264,9 +264,9 @@ Of course: when Ruby sees `room :attic, "attic"` with no receiver, it calls `roo
 ```ruby
   it "sets a room up with a block" do
     start = WorldBuilder.build do
-      room :attic, "attic" do |r|
-        r.add_item("rope")
-        r.add_item("key")
+      room :attic, "attic" do |room|
+        room.add_item("rope")
+        room.add_item("key")
       end
     end
 
@@ -274,69 +274,71 @@ Of course: when Ruby sees `room :attic, "attic"` with no receiver, it calls `roo
   end
 ```
 
-(We renamed the inner parameter to `r` so it doesn't look like the builder's `room` method.) Green.
+Run `bundle exec rake`. All five examples pass.
 
-You've just built a **domain-specific language**, or DSL: a tiny language for one job, made from nothing but methods, blocks, and `self`. There's no magic. This is exactly how a Rails `routes.rb` file works, how Bundler reads your `Gemfile`, and how `describe` and `it` can be called without a receiver in your specs.
+### A warning about `instance_eval`
 
-### A gotcha
+`instance_eval` changes what `self` means inside the block, which is why `room` reaches the builder. That comes with a catch: **inside the block, `self` is no longer the object where you wrote it.** If you wrote this inside a class that has a helper method `default_monsters`, calling `default_monsters` inside `WorldBuilder.build do ... end` would look for it on the builder, not on your class, and fail. Local variables (`goblin = Monster.new(...)`) still work fine, because closures capture local variables, not `self`.
 
-`instance_eval` changes `self`, which has a side effect. Inside the block you can still read **local variables** from around it. But you can't call the *spec's* own methods (`let` values, helpers like `loaded_dice`), because `self` is now the builder, not the example. If you need one, copy it into a local variable before the block:
+That's the tradeoff between the two styles you just wrote:
 
-```ruby
-rolls = loaded_dice(20)
-WorldBuilder.build do
-  # rolls works here, but loaded_dice(20) wouldn't
-end
-```
+- **`yield builder`** (`do |world| world.room ... end`): `self` doesn't change, nothing is surprising, and you write `world.` on each line.
+- **`instance_eval`** (`do room ... end`): reads like its own tiny language, and `self` inside the block is the builder.
 
-## Part 4: Rewrite the world
+Notice we used `yield self` for `Room.new` (where there are only two or three lines) and `instance_eval` for `WorldBuilder.build` (where a map might have dozens). Use each where it earns its keep.
 
-Here's the payoff. You have specs for the world (`world_spec.rb`) and for the whole game (`walkthrough_spec.rb`), and they don't care *how* the world is built. So the rewrite is safe. First, add one new spec to `spec/world_spec.rb`, for the cavern beneath the tunnel:
+## Part 4: Rebuild the world
+
+Now put the new language to work. Add a spec for the new room to `spec/world_spec.rb`:
 
 ```ruby
-  it "has a gem cavern deep beneath the crystal tunnel" do
+  it "leads from the crystal tunnel east into the gem cavern" do
     tunnel = build_world.go(:north).go(:east).go(:down)
-    cavern = tunnel.go(:down)
+    cavern = tunnel.go(:east)
 
     expect(cavern.name).to eq("gem cavern")
-    expect(cavern.go(:up)).to be(tunnel)
   end
 ```
 
-(`Room#go` doesn't know about locks. The game enforces those, so a spec can walk straight through.) It fails, because there's no cavern yet. Now replace `lib/world.rb`:
+```
+NoMethodError:
+  undefined method 'name' for nil
+```
+
+Rewrite `lib/world.rb` with `WorldBuilder.build`:
 
 ```ruby
 require_relative "monster"
 require_relative "world_builder"
 
 def build_world
+  goblin = Monster.new(name: "goblin", hit_points: 7, armor_class: 12,
+                       attack_bonus: 4, damage: 3, speed: 12)
+  rat = Monster.new(name: "giant rat", hit_points: 3, armor_class: 10,
+                    attack_bonus: 2, damage: 2, speed: 14)
+
   WorldBuilder.build do
     room :gate, "castle gate"
     room :courtyard, "courtyard"
     room :hall, "great hall"
-    room :storeroom, "storeroom", items: ["rope", "torch", "key"]
     room :armory, "armory", items: ["leather armor", "wooden shield"]
-    room :tunnel, "crystal tunnel", monsters: [
-      Monster.new(name: "goblin", hit_points: 7, armor_class: 12,
-                  attack_bonus: 4, damage: 3, speed: 12),
-      Monster.new(name: "giant rat", hit_points: 3, armor_class: 10,
-                  attack_bonus: 2, damage: 2, speed: 14)
-    ]
+    room :storeroom, "storeroom", items: ["rope", "torch", "key"]
+    room :tunnel, "crystal tunnel", monsters: [goblin, rat]
     room :cavern, "gem cavern"
 
     connect :gate, :north, :courtyard
     connect :courtyard, :north, :hall
-    connect :courtyard, :east, :storeroom
     connect :hall, :west, :armory
+    connect :courtyard, :east, :storeroom
     connect :storeroom, :down, :tunnel
-    connect :tunnel, :down, :cavern
+    connect :tunnel, :east, :cavern
 
     lock :storeroom, :down, dc: 15
   end
 end
 ```
 
-Read that aloud. It's a map. A designer who has never seen Ruby could add a room, move a door, or change a lock's difficulty. Run `bundle exec rake`. Everything is green: the old world specs, the walkthrough that picks the lock and fights the monsters, and the new cavern. **That's refactoring under green specs**, which is the whole point of everything you've been building.
+Run `bundle exec rake`. Every spec in the project—including every old world spec and every walkthrough—is green. Look at `lib/world.rb`: you can see the whole map at a glance, and adding a room is two lines.
 
 ## Run the game
 
@@ -346,22 +348,18 @@ ruby bin/adventure
 
 ```
 > go north
+You stand in the Courtyard. Exits: south, north, east.
 > go east
+You stand in the Storeroom. Exits: west, down.
+You see: rope, torch, key.
 > pick down
-You roll 15 +2 = 17 against 15. Click! The lock gives way.
+You roll 16 +2 = 18 against 15. Click! The lock gives way.
 > go down
-You stand in the Crystal Tunnel. Exits: up, down.
+You stand in the Crystal Tunnel. Exits: up, east.
 A goblin and a giant rat lurk here.
+> go east
+You stand in the Gem Cavern. Exit: west.
 ```
-
-Beat the monsters (or sneak past them), and `go down` once more:
-
-```
-> go down
-You stand in the Gem Cavern. Exit: up.
-```
-
-An empty room beyond a fight. The cavern is waiting for you to fill it.
 
 ## Final code
 
@@ -370,26 +368,17 @@ An empty room beyond a fight. The cavern is waiting for you to fill it.
 ```ruby
 require_relative "room"
 
-# A tiny language for describing a map.
-#
-# @example
-#   start = WorldBuilder.build do
-#     room :attic, "attic"
-#     room :balcony, "balcony", items: ["rope"]
-#     connect :attic, :north, :balcony
-#     lock :attic, :north, dc: 12
-#   end
+# Builds a connected map of rooms from a declarative description.
 class WorldBuilder
-  # Runs the block with `self` set to a new builder.
+  # Runs the block against a fresh builder and returns the first room declared.
   #
-  # @return [Room] the first room declared
+  # @return [Room, nil]
   def self.build(&block)
     builder = new
     builder.instance_eval(&block)
     builder.start_room
   end
 
-  # @return [Room, nil] the first room declared
   attr_reader :start_room
 
   def initialize
@@ -397,11 +386,7 @@ class WorldBuilder
     @start_room = nil
   end
 
-  # Declares a room, and gives it a key to refer to it by.
-  #
-  # @param key [Symbol]
-  # @param name [String]
-  # @yieldparam room [Room] lets the block finish setting the room up
+  # Declares a room under a short key. Any block is passed to Room.new.
   def room(key, name, items: [], monsters: [], &block)
     built = Room.new(name, items: items, monsters: monsters, &block)
     @rooms[key] = built
@@ -409,54 +394,51 @@ class WorldBuilder
     built
   end
 
-  # Joins two rooms, in both directions.
-  #
-  # @raise [KeyError] if either key hasn't been declared
+  # Connects two declared rooms, in both directions.
   def connect(from, direction, to)
     @rooms.fetch(from).connect(direction, @rooms.fetch(to))
   end
 
-  # Locks one exit of a room.
+  # Locks an exit on a declared room.
   def lock(key, direction, dc:)
     @rooms.fetch(key).lock(direction, dc: dc)
   end
 end
 ```
 
+`lib/room.rb` is unchanged from Unit 11 except for `yield self if block_given?` at the end of `initialize`.
+
 ## In the wild
 
-- **Your `Gemfile` is a DSL.** The lines `source "https://rubygems.org"` and `gem "rspec"` are method calls, and Bundler runs the file with `self` set to its own object, which is `instance_eval` doing its job. You wrote one in Unit 0 without knowing it.
-- **`routes.rb` in Rails** looks like `Rails.application.routes.draw do ... resources :users ... end`, and it works the same way.
-- **RSpec's own `describe` and `it`** are methods that run a block with a different `self`. In Unit 16, you'll write a miniature version to see how.
-- **Block initializers** are the quiet workhorse: `RSpec.configure`, `Gem::Specification.new`, `Rake::TestTask.new`, and many more.
+- A small language built inside Ruby for a specific job has a name: a **DSL** (domain-specific language). Ruby is famous for them, because blocks, optional parentheses, and symbols make Ruby code read like prose.
+- **You have been writing in two DSLs since Unit 0.** RSpec (`describe`, `it`, `expect`) and Bundler's `Gemfile` (`source`, `gem`) are both Ruby DSLs built with the exact tools in this unit: blocks, `instance_eval`, and methods that record declarations.
+- **Sinatra** (`get "/hello" do ... end`), **Rake** (`task :default => :spec`), and Rails' **`routes.rb`** (`resources :rooms`) all work the same way. Once you see `instance_eval` and `yield self`, the "magic" in every Ruby framework turns into ordinary methods.
 
 ## Loot (what you learned)
 
-- A block initializer: `yield self if block_given?` at the **end** of `initialize` lets a caller finish setting an object up
-- A block must be optional: check `block_given?` or you'll break every caller that doesn't use one
-- `&block` captures a block as an object, and `&block` on a call passes it along
-- `self` inside a block is the `self` where the block was written
-- `instance_eval(&block)` runs a block with `self` set to another object, so bare method calls go to it
-- A small language of methods and blocks is called a DSL
-- `||=` assigns only if the variable is `nil`
-- `fetch` on a hash of rooms turns typos into loud, early errors
-- A rewrite under green specs is safe: the specs don't care how the world gets built
-- `raise_error(KeyError, /text/)` checks that a block fails with a given error (more in Unit 14)
+- The **block initializer** (`yield self if block_given?`) lets callers configure a new object in a block
+- Always yield *last* in `initialize`, after the object is completely built
+- `block_given?` keeps the block optional
+- `&block` captures a block as an object so you can forward it to another method
+- `instance_eval(&block)` runs a block with `self` set to the receiver, so method calls inside it go to that object
+- `yield self` leaves `self` alone; `instance_eval` changes `self` to make a DSL read cleanly
+- `@start_room ||= built` assigns only if the variable is currently `nil` (or `false`)
+- Using `fetch` on a builder's lookup hash turns a typo in a room name into a clear error at build time
 
 ## Side quests
 
-- **A friendlier DSL.** Add `item "rope"` and `monster goblin` helpers inside a room's block, so you can write `room :storeroom, "storeroom" do item "rope"; item "torch" end`. What changes if the room's block should *also* use `instance_eval`?
-- **No duplicates.** Make `room` raise an error if the same key is declared twice. Write the spec first. Which error class fits?
-- **A named start.** Add `start :courtyard` to choose a starting room explicitly, instead of using the first one declared.
-- **Show the map.** Add a `describe` method to `WorldBuilder` that returns a list of every room and its exits. Hint: you'll need a way to walk a hash of rooms.
-- **Who is `self`?** Put `puts self.inspect` inside a `WorldBuilder.build do ... end` block, and again in the block of `Room.new("x") { |r| puts self.inspect }`. Why are they different?
-- **A world-builder for monsters.** Build a `Bestiary` that works the same way, so `Monster.new(name: "goblin", ...)` becomes `monster :goblin, hit_points: 7, ...` in one place. (You'll build something like this with macros in Unit 16.)
+- **Duplicate keys.** Right now, declaring `:attic` twice silently overwrites the first room. Make `room` raise an `ArgumentError` if the key has already been used. Write the spec first.
+- **Empty world.** What does `WorldBuilder.build { }` return? Write a spec for it. Is `nil` what you want, or should an empty world fail?
+- **One-way doors.** Add `one_way :cavern, :down, :abyss` to `WorldBuilder` using `Room#add_exit`. Write the spec first.
+- **Add a guard post.** Use the DSL to add the guard post and a barracks to `build_world`, with a locked door and some loot. Notice how little code it takes now.
+- **Explore `instance_eval` with a string.** In `irb`, try `"hello".instance_eval { upcase }`. What is `self` inside that block?
+- **A monster DSL.** Build a small `Encounter.build do ... end` with the same pattern, so you can write `add "goblin", hit_points: 7, ...` instead of constructing each `Monster` by hand. (Unit 16 will go even further.)
 
 ## Next quest
 
-You step down into the cavern, and the dark closes over you like water. Your lantern, which has served you all the way down, flickers in the thick air, and the gems in the walls refuse to catch its light. You can feel a slow heat rolling up from somewhere below. Somewhere down there is a cage, and the fire the royals have been feeding on.
+The crystal tunnel ends, and you step into a vast cavern. The walls are shot through with veins of dull quartz that catch your torchlight and throw nothing back. It is pitch dark—not the shadow of a corridor, but the real underground dark where you cannot see your own hand, and where things that live without eyes know every stone by sound.
 
-You can't cross a dark cavern without light, and light is a thing that has to be turned on and, no matter what goes wrong, turned back off. In **Unit 13**, you'll light the **torch**: you'll learn how to wrap a piece of code in "before" and "after" steps that *always* run, even when something goes wrong.
+You have a torch in your pack. Lighting it makes you see. Letting it burn out leaves you blind again—and if something goes wrong in the middle of a search, a careless program might leave the torch burning forever, or fail to put it back in your pack. In **Unit 13**, you'll learn Ruby's **execute-around** pattern, `ensure`, and how to guarantee cleanup even when the unexpected happens.
 
 ## Save your progress
 
