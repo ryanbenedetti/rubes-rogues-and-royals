@@ -14,16 +14,16 @@ Each unit introduces a core Ruby concept through a story beat, pairs it with fai
 Clone the repository, install dependencies, and verify your test runner:
 
 ```bash
-git clone git@github.com:ryanbenedetti/rubes-rogues-and-royals.git
+git clone [https://github.com/ryanbenedetti/rubes-rogues-and-royals.git](https://github.com/ryanbenedetti/rubes-rogues-and-royals.git)
 cd rubes-rogues-and-royals
 bundle install
 bundle exec rspec
 ```
 
-You can also experiment with your spellbook interactively at any point:
+You can also open an interactive Ruby session at any point:
 
 ```bash
-bundle exec irb -Ilib -rtazm
+irb
 ```
 
 ---
